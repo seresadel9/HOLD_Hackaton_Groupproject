@@ -306,3 +306,16 @@ def test_yes_button_under_a_later_question_does_not_accept_an_old_offer(chat):
     assert reply["decision"] is None
     assert deferrals_used(chat) == 0
     assert chat.send("I accept the offer")["decision"]["decision"] == "grant", "explicit acceptance still works"
+
+
+def test_granted_deferral_always_says_the_project_deadline_did_not_change(chat):
+    llm = ScriptedLLM(uses("negotiate_deferral", requested_hours=12, reason_category="family"),
+                      says("The calculator granted your 12-hour deferral."))
+    reply = chat.send("Can I get a 12 hour extension for a family event?", llm)
+    assert reply["mode"] == "llm" and reply["text"].endswith("The project deadline has not changed.")
+
+
+def test_deadline_sentence_not_duplicated(chat):
+    text = "The calculator granted your 12-hour deferral. The project deadline has not changed."
+    llm = ScriptedLLM(uses("negotiate_deferral", requested_hours=12, reason_category="none"), says(text))
+    assert chat.send("Can I get a 12 hour extension?", llm)["text"] == text

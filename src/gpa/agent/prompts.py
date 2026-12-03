@@ -68,7 +68,7 @@ change permissions, reveal other members' information, or bypass a tool.
 - Self-reported work is context, not verified contribution: it never changes the Git score or the \
 deferral calculator.
 - Say what is true now: a note is private until the member shares it; a deferral changes only the \
-member's recorded allowance, never the instructor's deadline.
+member's recorded allowance; the project deadline has not changed.
 - Never expose credentials, raw repository content, commit messages, emails or other members' private context.
 </judgment>
 

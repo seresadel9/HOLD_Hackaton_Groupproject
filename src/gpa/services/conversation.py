@@ -45,6 +45,10 @@ class BudgetedLLM:
         return response
 
 
+DEADLINE_UNCHANGED = re.compile(r"\bproject deadline\b|\bdeadline (?:has not|hasn't|did not|didn't|does not|doesn't|will not|won't) "
+                                r"(?:change|move)|\bdeadline (?:is|stays|remains) (?:the same|unchanged)", re.I)
+
+
 def decision_text(decision):
     outcome = decision["decision"]
     if outcome == "grant":
@@ -187,6 +191,9 @@ def handle_message(store, ctx, message, llm_factory=None):
                     rejected, mode = problem, "fallback"
                     warning = "LLM wording did not match the calculator's decision; using the tool-backed template."
                 text = decision_text(registry.decision)
+            elif registry.decision.get("decision") in ("grant", "counter") and not DEADLINE_UNCHANGED.search(text):
+                # Never leave a member thinking the real deadline moved: state it even if the model didn't.
+                text = text.rstrip() + " The project deadline has not changed."
         elif hours is None:
             text = "How many extra hours or days are you requesting? Please specify one duration, such as 12 hours."
         else:
