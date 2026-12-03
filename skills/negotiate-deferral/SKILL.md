@@ -1,0 +1,14 @@
+---
+name: negotiate-deferral
+description: Evaluate a requested deferral using the deadline calculator. Use when a teammate asks for more time. Do not change the project deadline or approve delivery.
+---
+
+# Negotiate Deferral
+
+Read get_my_status and get_my_context first.
+If the request lacks a clear duration and unit, ask for clarification.
+Call negotiate_deferral only with the requested duration, in whole hours.
+Do not treat a suggested counter-offer as the teammate's acceptance.
+Report the calculator outcome exactly. Personal reasons never override arithmetic.
+Never claim to change an instructor's deadline. Only the recorded proposal and deferral allowance change.
+Do not call approval, sending, identity-selection, or sharing tools; they are unavailable.

@@ -1,0 +1,46 @@
+import os
+from fastapi import APIRouter, Request, Response
+from src.gpa import config
+from src.gpa.api.auth import context, coordinator
+from src.gpa.contracts import AnalysisInput
+from src.gpa.services.analysis import initial_project, analyze
+
+router = APIRouter()
+
+
+@router.post("/sandbox/sessions")
+def create_session(request: Request, response: Response):
+    store = request.app.state.store
+    project = initial_project()
+    # Trust the socket peer, not arbitrary X-Forwarded-For from the public internet.
+    ip = request.client.host if request.client else "unknown"
+    token, ctx = store.create_session(project, project["members"][-1]["id"], ip)
+    response.set_cookie("fairshare_session", token, httponly=True, samesite="strict",
+                        secure=os.environ.get("COOKIE_SECURE", "false") == "true",
+                        max_age=config.SESSION_HOURS * 3600, path="/")
+    return {"token": token, "project_id": ctx.project_id, "member_id": ctx.member_id, "mode": ctx.mode}
+
+
+@router.get("/session")
+def session(request: Request):
+    ctx = context(request)
+    return {"project_id": ctx.project_id, "member_id": ctx.member_id, "mode": ctx.mode,
+            "role": ctx.role, "usage": request.app.state.store.usage(ctx)}
+
+
+@router.post("/sandbox/reset")
+def reset(request: Request):
+    ctx = context(request)
+    coordinator(ctx)
+    request.app.state.store.reset(ctx, initial_project())
+    return {"status": "reset", "usage": request.app.state.store.usage(ctx)}
+
+
+@router.post("/projects")
+def create_project(body: AnalysisInput, request: Request):
+    # The existing scoped project becomes a coordinator's public-repository workspace.
+    # Changing its source does not create an unmetered session or enable real sending.
+    ctx = context(request)
+    coordinator(ctx)
+    snap = analyze(request.app.state.store, ctx, body)
+    return {"project_id": ctx.project_id, "snapshot": snap}
