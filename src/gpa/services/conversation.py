@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import time
 
@@ -31,10 +32,13 @@ class BudgetedLLM:
         size = len(json.dumps(payload, default=str).encode("utf-8"))
         self.store.reserve_llm(self.ctx, -(-size // 4))
         self.usage["calls"] += 1
+        # Current models reject temperature; effort is the supported control (unset = model default).
+        effort = os.environ.get("LLM_EFFORT", "").strip()
         response = self.client.messages.create(
             model=config.ANTHROPIC_MODEL, max_tokens=config.LLM_OUTPUT_TOKENS,
             timeout=min(remaining, config.PROVIDER_TIMEOUT_SECONDS),
             system=system, messages=messages, tools=tools or [],
+            **({"output_config": {"effort": effort}} if effort in {"low", "medium", "high"} else {}),
         )
         self.usage["input_tokens"] += response.usage.input_tokens
         self.usage["output_tokens"] += response.usage.output_tokens
