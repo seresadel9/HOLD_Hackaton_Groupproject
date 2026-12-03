@@ -11,7 +11,7 @@ def _clamp(val: float, lo: float, hi: float) -> float:
 def check_deadline(project: Project, stats: list[MemberStats], now: datetime) -> dict:
     start = project.start
     deadline = project.deadline
-    n = len(project.members)
+    n = sum(1 for m in project.members if m.scored)
 
     total_hours = max((deadline - start).total_seconds() / 3600, 1e-9)
     hours_left = max((deadline - now).total_seconds() / 3600, 0.0)

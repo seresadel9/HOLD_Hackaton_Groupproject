@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from src.gpa import config
+from src.gpa.agent.llm import llm_configured
 from src.gpa.api import chat, outbox, projects, sandbox, whatsapp
 from src.gpa.services.analysis import fixture_names
 from src.gpa.services.conversation import handle_message
@@ -110,7 +111,7 @@ def create_app(db_path=None, *, start_worker=True, llm_factory=None):
 
     @app.get("/demo")
     def demo():
-        return {"fixtures": fixture_names(), "llm_configured": bool(os.environ.get("ANTHROPIC_API_KEY")),
+        return {"fixtures": fixture_names(), "llm_configured": llm_configured(),
                 "limits": {"message_chars": config.MESSAGE_MAX_CHARS,
                            "session_messages": config.SESSION_MESSAGES,
                            "session_llm_calls": config.SESSION_LLM_CALLS,

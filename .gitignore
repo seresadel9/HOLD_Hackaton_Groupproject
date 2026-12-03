@@ -20,3 +20,9 @@ htmlcov/
 .hypothesis/
 .ipynb_checkpoints
 tempCodeRunnerFile.py
+
+# Local databases (may contain private chat/context data) — never commit
+data/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

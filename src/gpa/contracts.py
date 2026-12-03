@@ -69,3 +69,11 @@ class AgentReply(StrictModel):
     trace_id: str
     context_note_ids: list[str] = Field(default_factory=list)
     warning: str | None = None
+
+
+class VoteInput(StrictModel):
+    vote: bool
+
+
+class ClaimCheckInput(StrictModel):
+    note_id: str = Field(min_length=1, max_length=64, pattern=r"^[0-9a-f]+$")
