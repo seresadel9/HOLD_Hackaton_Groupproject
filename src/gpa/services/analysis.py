@@ -1,5 +1,6 @@
 """Repository content stops here: only numeric summaries enter the agent."""
 import json
+import os
 import re
 import time
 from collections import Counter
@@ -31,18 +32,48 @@ def fixture_activity(name):
     return RepoActivity.model_validate_json((FIXTURES / f"{name}.json").read_text())
 
 
+# Public-repo results are shared across sessions for a short time: one live analysis costs
+# ~30 GitHub API calls, so without a cache a handful of visitors exhausts the server's quota.
+_ACTIVITY_CACHE: dict[str, tuple[float, RepoActivity]] = {}
+
+
+def _github_headers():
+    headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+    # Server-side token: a fine-grained token with no permissions (public read only).
+    # It only raises the rate limit; it never grants access to private repositories,
+    # and the public route still refuses repositories whose metadata says private.
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if token and not token.startswith("your_"):
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
 def public_activity(repo):
     if not REPO_PATTERN.fullmatch(repo) or any(p in (".", "..") for p in repo.split("/")):
         raise ServiceError("Use a public GitHub repository in owner/name format.")
+    key = repo.lower()
+    cached = _ACTIVITY_CACHE.get(key)
+    if cached and time.monotonic() - cached[0] < config.GITHUB_CACHE_SECONDS:
+        return cached[1].model_copy(deep=True)
+    activity = _fetch_public_activity(repo)
+    if len(_ACTIVITY_CACHE) >= config.GITHUB_CACHE_ENTRIES:
+        _ACTIVITY_CACHE.pop(min(_ACTIVITY_CACHE, key=lambda k: _ACTIVITY_CACHE[k][0]))
+    _ACTIVITY_CACHE[key] = (time.monotonic(), activity)
+    return activity.model_copy(deep=True)
+
+
+def _fetch_public_activity(repo):
     started = time.monotonic()
     base = f"https://api.github.com/repos/{repo}"
-    # No private-repository credentials are used by the public evaluator route.
     with httpx.Client(timeout=config.PROVIDER_TIMEOUT_SECONDS, follow_redirects=False,
-                      headers={"Accept": "application/vnd.github+json"}) as client:
+                      headers=_github_headers()) as client:
         def get(path, params=None):
             if time.monotonic() - started > config.TURN_TIMEOUT_SECONDS / 2:
                 raise ServiceError("GitHub analysis timed out. Try a smaller repository.", 504)
             with client.stream("GET", base + path, params=params) as response:
+                if response.status_code in (403, 429) and response.headers.get("x-ratelimit-remaining") == "0":
+                    raise ServiceError("GitHub rate limit reached for this demo server. "
+                                       "Try a demo scenario, or retry in a few minutes.", 429)
                 if response.status_code != 200:
                     raise ServiceError("GitHub unavailable, rate limited, or repository not public.", 502)
                 chunks, total = [], 0
@@ -120,7 +151,8 @@ def analyze(store, ctx, request):
         # Keep the principal and counters stable even if a scenario has fewer authors.
         old_counts = {m["id"]: m.get("deferrals_used", 0) for m in old["data"]["members"]}
         if ctx.member_id not in {m.id for m in members}:
-            members.append(Member(id=ctx.member_id, name="Coordinator", opted_in=True))
+            # The coordinator is a principal, not an author: never a phantom 0% teammate.
+            members.append(Member(id=ctx.member_id, name="Coordinator", opted_in=True, scored=False))
         for m in members:
             m.deferrals_used = old_counts.get(m.id, 0)
         now = datetime.now(timezone.utc)

@@ -11,6 +11,7 @@ def compute_shares(
     members: list[Member],
     now: datetime,
 ) -> list[MemberStats]:
+    members = [m for m in members if m.scored]
     member_ids = [m.id for m in members]
     n = len(members)
     if n == 0:

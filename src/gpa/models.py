@@ -12,6 +12,10 @@ class Member(BaseModel):
     opted_in: bool = False
     acknowledged_report: bool = False
     deferrals_used: int = 0
+    # False for a principal who is not an author of the repository (e.g. the sandbox
+    # coordinator added for a public repo). Unscored members never enter share,
+    # fair-share or deadline denominators.
+    scored: bool = True
 
 
 class FileChange(BaseModel):
