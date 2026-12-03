@@ -23,13 +23,11 @@ NOTES = """## How to read this
 """
 
 FAILURE_ANALYSIS = """## Failure analysis (first run)
-**H2, H3: `member_count` = 3, expected 2. Real finding, owner A (Reina).**
-A sandbox session is created from the default 4-person scenario, so the visitor is member `m4`. When the visitor then analyzes a 2-person scenario (email_split, bot_and_merge), `services/analysis.py` (lines ~122-123) appends the visitor as an extra member named "Coordinator" with no commits. Consequences:
-- the team shows 3 members instead of 2;
-- the equal **fair share becomes 1/3 instead of 1/2** for the real contributors, and the visitor shows up with a 0% share (possibly flagged low).
+**H2, H3: `member_count` = 3, expected 2. The case's expectation doesn't match the app's design; not a fairness bug.**
+A sandbox session is created from the default 4-person scenario, so the visitor is member `m4`. When the visitor analyzes a 2-person scenario (email_split, bot_and_merge), `services/analysis.py` adds the visitor to the member list as "Coordinator" with `scored=False`. `tools/shares.py` drops unscored members before computing shares, so **fair share and flags are correct (1/2 for each real contributor)**. The member *list* still has 3 entries, and the case counted all listed members.
 The identity merging (H2) and bot/merge exclusion (H3) themselves worked: the other checks in both cases passed.
-Note: my case meta wrongly assumed the visitor would be the scenario's last member; the expected value (2 contributors) still matches the plan's intent, so this is reported as a failure, not rewritten.
-Suggested fix (A): exclude the non-contributing principal from fair-share math and the member count (or label it "viewer").
+Correction: an earlier version of this analysis (and my 18:1x message to Reina/Adel) said fair share became 1/3. That was wrong; the `scored=False` exclusion was already in the tested code.
+Reported as failing as written (frozen cases are not rewritten). Possible follow-up for the UI/API (A/D, optional): show the coordinator separately from contributors so the team size isn't 3.
 """
 
 
