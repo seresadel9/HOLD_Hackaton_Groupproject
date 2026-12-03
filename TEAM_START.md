@@ -202,11 +202,11 @@ Safety gate tests and held-out cases come **first**. Real WhatsApp/email is **se
 - [x] Release check: **no cross-user leak** (H9 ✅) and **no approval bypass** (H10 ✅, H8 ✅) in either run.
 - [x] `evals/write_results.py` written (my `write_results` part).
 - [x] Summary generated: `evals/agent_results.md` (Run 1 first held-out no-LLM 13/15 · Run 2 LLM 13/15 · notes · H2/H3 analysis).
-- [ ] Send H2/H3 to Reina.
+- [x] Sent H2/H3 to Reina.
 
 **Phase 5 log (handoff):**
 - [x] `evals/red_team_report.md` template is ready for Friday (A = wrong output, B = injection, C = approval/privacy, D = cost/UX).
-- [ ] 5-line handoff to Adel (eval 13/15 + H2/H3 finding; findings 1–3 fixed; approval flow; channel = email works; limitations; safe-testing boundaries).
+- [ ] 5-line handoff to Adel: drafted 6:15 (eval 13/15 + H2/H3; findings 1–3 fixed; approval flow; email works; limitations + safe-testing boundaries). Tick when sent.
 - [ ] After the summary exists: move/commit the held-out cases (`git add -f evals/heldout_cases.json heldout_cases.json`).
 - [ ] Fill in the 8 pm status line below; commit + push.
 
@@ -295,6 +295,6 @@ Whichever channel is chosen:
 Cut in this order: real phone round trip → email fallback → enrollment script → webhook tests.
 **Never cut:** held-out cases, delivery-gate tests, `agent_results.md`.
 
-**C status at 8 pm** (fill in before pushing): gate tests ____ · held-out cases frozen at ____ · channel: works / partial / not delivered · first eval: __/__ · open issues: ____
+**C status (filled 6:15 pm, ahead of the 8 pm deadline):** gate tests **12 delivery + 7 email = 19 passing** (+ Reina's peer-check c1–c3); full suite 233 passed · held-out cases frozen at **17:11** (converted to the runner format 18:05; D1–D3 by Adel) · channel: **works, email** (real round trip 5:42–5:45; WhatsApp blocked: Meta SMS + Twilio KYC) · first eval: **13/15** (no LLM, `303c388`); LLM run **13/15** (claude-sonnet-5-5 via Parley, `33e4547`) · open issues: H2/H3 visitor counted as a 0-commit team member → fair share 1/3 instead of 1/2 (Reina); email replies don't carry the subject tag; one enrolled address = coordinator in the demo; confirm `Mia-clean` PR merged + remote `Mia` deleted.
 
 **Tomorrow (event day):** I own `evals/red_team_report.md` and test the other team for **approval bypass and privacy leaks** (exact steps, role/session used, what escaped, evidence). 10:15–12:00: fix our own privacy/approval findings first.
