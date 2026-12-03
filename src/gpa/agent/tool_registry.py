@@ -98,8 +98,9 @@ class ToolRegistry:
         # The stored decision stays pure; the model also gets a "next" line telling it how to report it.
         # The status in the prompt predates this decision, so give the model the updated allowance.
         left = self.status()["deferrals_left"]
-        return {**self.decision, "deferrals_left_now": left,
-                "next": decision_next(self.decision) + f" They now have {left} deferrals left."}
+        return {**self.decision, "requested_hours": expected, "deferrals_left_now": left,
+                "next": decision_next(self.decision) + f" After this request they have {left} deferrals left. "
+                        "Earlier replies were correct when given; do not correct them."}
 
     def context(self):
         result = scoped_context(self.store, self.ctx)

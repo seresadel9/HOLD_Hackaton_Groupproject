@@ -7,6 +7,7 @@ from src.gpa.agent.llm import llm_configured, parley_client
 from src.gpa.agent.loop import run_agent
 from src.gpa.agent.prompts import AGENT_SYSTEM
 from src.gpa.agent.skills import choose_skill, instructions
+from src.gpa.agent.validators import decision_problem, wording_problem  # noqa: F401 (re-exported)
 from src.gpa.agent.tool_registry import NEW_INFO, ToolRegistry, is_recall_only, requested_duration
 from src.gpa.contracts import AgentReply
 from src.gpa.services.context import conversation_history
@@ -46,58 +47,6 @@ def decision_text(decision):
         return f"Counter-offer: {decision['granted_hours']} hours. This is an offer, not your acceptance. " \
                "The project deadline has not changed."
     return "Refused: the calculator cannot grant this request (" + decision.get("why", "invalid_request") + ")."
-
-
-# ---- output checks: what the model wrote must agree with what the tools did ---------------
-# The model may mention sharing or sending (it often has to, to say they have NOT happened);
-# what it may not do is claim that one of them happened. A sentence that mentions one of these
-# actions passes only if it is negated or conditional ("won't be shared unless you confirm").
-
-_NUMBER = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)(?![\w.]\d)")
-_ACTION = re.compile(r"\b(sent|delivered|approved|shared|published|forwarded|notified|emailed)\b", re.I)
-_DEADLINE_MOVED = re.compile(r"\bdeadline\b[^.!?\n]*\b(extended|changed|moved|pushed|postponed)\b|"
-                             r"\b(extended|changed|moved|pushed|postponed)\b[^.!?\n]*\bdeadline\b", re.I)
-_HEDGE = re.compile(r"\b(not|no|never|unless|until|if|once|whether|cannot|nothing|neither|nor|"
-                    r"would|could|want|choose|decide)\b|n't\b", re.I)
-_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
-
-
-def _numbers(text):
-    return re.findall(_NUMBER, text)
-
-
-def _number_known(raw, allowed):
-    """True if the number equals a tool or user number, allowing the model to round it."""
-    value = float(raw)
-    places = len(raw.split(".")[1]) if "." in raw else 0
-    return any(abs(round(a, places) - value) < 1e-9 or abs(round(a * 100, places) - value) < 1e-9
-               for a in allowed)
-
-
-def wording_problem(text, outputs, user_text=""):
-    """Why the model's reply cannot be shown (None if it can)."""
-    if not text.strip():
-        return "empty reply"
-    allowed = [float(x) for x in _numbers(json.dumps(outputs, default=str)) + _numbers(user_text)]
-    unknown = [n for n in _numbers(text) if not _number_known(n, allowed)]
-    if unknown:
-        return "numbers not from tools: " + ", ".join(unknown[:3])
-    for sentence in _SENTENCE.split(text):
-        if (_ACTION.search(sentence) or _DEADLINE_MOVED.search(sentence)) and not _HEDGE.search(sentence):
-            return "claims an action happened: " + sentence.strip()[:80]
-    return None
-
-
-def decision_problem(text, decision):
-    """Why deferral wording disagrees with the calculator's decision (None if it agrees)."""
-    outcome, hours = decision.get("decision"), decision.get("granted_hours")
-    if outcome in ("grant", "counter") and not re.search(rf"(?<!\d){hours}(?!\d)", text):
-        return f"does not state the {hours} hours the calculator decided"
-    granted_claim = [s for s in _SENTENCE.split(text)
-                     if re.search(r"\b(granted|approved|you now have|i.ll give you)\b", s, re.I) and not _HEDGE.search(s)]
-    if outcome in ("counter", "refuse", "invalid") and granted_claim:
-        return f"says granted when the calculator decided {outcome}"
-    return None
 
 
 def share_text(status):
@@ -168,9 +117,11 @@ def handle_message(store, ctx, message, llm_factory=None):
                 output = {"notice": "Tool result truncated"}
             steps.append({"tool": entry["tool"], "transport": "local", "output": output})
         text = result.text
-        # Numbers the member said, or that earlier (already validated) replies stated, are not invented.
-        said = " ".join([message["text"]] + [h["content"] for h in history if isinstance(h["content"], str)])
-        rejected = "llm error" if result.error else wording_problem(text, registry.outputs, said)
+        member_said = " ".join([message["text"]] + [h["content"] for h in history
+                                                   if h["role"] == "user" and isinstance(h["content"], str)])
+        earlier = " ".join(h["content"] for h in history if h["role"] == "assistant" and isinstance(h["content"], str))
+        rejected = "llm error" if result.error else wording_problem(text, registry.outputs, member_said,
+                                                                     earlier, registry.decision)
         if rejected:
             mode, text = "fallback", ""
             warning = "LLM unavailable, budget exhausted, or output failed validation; using tool-backed templates."
