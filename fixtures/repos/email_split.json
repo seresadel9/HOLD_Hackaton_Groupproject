@@ -1,0 +1,231 @@
+{
+  "repo": "demo/email_split",
+  "commits": [
+    {
+      "sha": "esplit_a10000000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-17T12:00:00+00:00",
+      "message": "commit esplit_a",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)"
+        }
+      ]
+    },
+    {
+      "sha": "esplit_a10100000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-18T08:00:00+00:00",
+      "message": "commit esplit_a",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)"
+        }
+      ]
+    },
+    {
+      "sha": "esplit_a10200000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-19T04:00:00+00:00",
+      "message": "commit esplit_a",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)"
+        }
+      ]
+    },
+    {
+      "sha": "esplit_a10300000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-20T00:00:00+00:00",
+      "message": "commit esplit_a",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)"
+        }
+      ]
+    },
+    {
+      "sha": "esplit_a20000000000000000000000000000000",
+      "author_email": "alice.personal@gmail.com",
+      "author_login": "alice",
+      "authored_at": "2024-11-20T20:00:00+00:00",
+      "message": "commit esplit_a",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)"
+        }
+      ]
+    },
+    {
+      "sha": "esplit_a20100000000000000000000000000000",
+      "author_email": "alice.personal@gmail.com",
+      "author_login": "alice",
+      "authored_at": "2024-11-21T16:00:00+00:00",
+      "message": "commit esplit_a",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)"
+        }
+      ]
+    },
+    {
+      "sha": "esplit_a20200000000000000000000000000000",
+      "author_email": "alice.personal@gmail.com",
+      "author_login": "alice",
+      "authored_at": "2024-11-22T12:00:00+00:00",
+      "message": "commit esplit_a",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)"
+        }
+      ]
+    },
+    {
+      "sha": "esplit_a20300000000000000000000000000000",
+      "author_email": "alice.personal@gmail.com",
+      "author_login": "alice",
+      "authored_at": "2024-11-23T08:00:00+00:00",
+      "message": "commit esplit_a",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)"
+        }
+      ]
+    },
+    {
+      "sha": "esplit_b00000000000000000000000000000000",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2024-11-17T12:00:00+00:00",
+      "message": "commit esplit_b",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def bob_func_0(x):\n+    return x * 0\n+class bob_Class1:\n+    def method(self): pass\n+result_2 = compute_bob_value(2)\n+if condition_3:\n+    do_something_bob__3()\n+for item in bob_items_4:\n+    process(item)\n+def bob_func_5(x):\n+    return x * 5\n+class bob_Class6:\n+    def method(self): pass\n+result_7 = compute_bob_value(7)"
+        }
+      ]
+    },
+    {
+      "sha": "esplit_b01000000000000000000000000000000",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2024-11-18T08:00:00+00:00",
+      "message": "commit esplit_b",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def bob_func_0(x):\n+    return x * 0\n+class bob_Class1:\n+    def method(self): pass\n+result_2 = compute_bob_value(2)\n+if condition_3:\n+    do_something_bob__3()\n+for item in bob_items_4:\n+    process(item)\n+def bob_func_5(x):\n+    return x * 5\n+class bob_Class6:\n+    def method(self): pass\n+result_7 = compute_bob_value(7)"
+        }
+      ]
+    },
+    {
+      "sha": "esplit_b02000000000000000000000000000000",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2024-11-19T04:00:00+00:00",
+      "message": "commit esplit_b",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def bob_func_0(x):\n+    return x * 0\n+class bob_Class1:\n+    def method(self): pass\n+result_2 = compute_bob_value(2)\n+if condition_3:\n+    do_something_bob__3()\n+for item in bob_items_4:\n+    process(item)\n+def bob_func_5(x):\n+    return x * 5\n+class bob_Class6:\n+    def method(self): pass\n+result_7 = compute_bob_value(7)"
+        }
+      ]
+    },
+    {
+      "sha": "esplit_b03000000000000000000000000000000",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2024-11-20T00:00:00+00:00",
+      "message": "commit esplit_b",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def bob_func_0(x):\n+    return x * 0\n+class bob_Class1:\n+    def method(self): pass\n+result_2 = compute_bob_value(2)\n+if condition_3:\n+    do_something_bob__3()\n+for item in bob_items_4:\n+    process(item)\n+def bob_func_5(x):\n+    return x * 5\n+class bob_Class6:\n+    def method(self): pass\n+result_7 = compute_bob_value(7)"
+        }
+      ]
+    },
+    {
+      "sha": "esplit_b04000000000000000000000000000000",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2024-11-20T20:00:00+00:00",
+      "message": "commit esplit_b",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def bob_func_0(x):\n+    return x * 0\n+class bob_Class1:\n+    def method(self): pass\n+result_2 = compute_bob_value(2)\n+if condition_3:\n+    do_something_bob__3()\n+for item in bob_items_4:\n+    process(item)\n+def bob_func_5(x):\n+    return x * 5\n+class bob_Class6:\n+    def method(self): pass\n+result_7 = compute_bob_value(7)"
+        }
+      ]
+    },
+    {
+      "sha": "esplit_b05000000000000000000000000000000",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2024-11-21T16:00:00+00:00",
+      "message": "commit esplit_b",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "+def bob_func_0(x):\n+    return x * 0\n+class bob_Class1:\n+    def method(self): pass\n+result_2 = compute_bob_value(2)\n+if condition_3:\n+    do_something_bob__3()\n+for item in bob_items_4:\n+    process(item)\n+def bob_func_5(x):\n+    return x * 5\n+class bob_Class6:\n+    def method(self): pass\n+result_7 = compute_bob_value(7)"
+        }
+      ]
+    }
+  ],
+  "reviews": [],
+  "truncated": false
+}

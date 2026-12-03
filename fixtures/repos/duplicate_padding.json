@@ -1,0 +1,119 @@
+{
+  "repo": "demo/duplicate_padding",
+  "commits": [
+    {
+      "sha": "dup_a00000000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-17T12:00:00+00:00",
+      "message": "commit dup_a000",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)\n+if condition_8:\n+    do_something_alice__8()\n+for item in alice_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "dup_a01000000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-18T08:00:00+00:00",
+      "message": "commit dup_a010",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)\n+if condition_8:\n+    do_something_alice__8()\n+for item in alice_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "dup_a02000000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-19T04:00:00+00:00",
+      "message": "commit dup_a020",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)\n+if condition_8:\n+    do_something_alice__8()\n+for item in alice_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "dup_a03000000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-20T00:00:00+00:00",
+      "message": "commit dup_a030",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)\n+if condition_8:\n+    do_something_alice__8()\n+for item in alice_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "dup_a04000000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-20T20:00:00+00:00",
+      "message": "commit dup_a040",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)\n+if condition_8:\n+    do_something_alice__8()\n+for item in alice_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "dup_bob_paste10000000000000000000000000",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2024-11-20T20:00:00+00:00",
+      "message": "commit dup_bob_",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 20,
+          "deletions": 0,
+          "patch": "+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)"
+        }
+      ]
+    },
+    {
+      "sha": "dup_bob_paste20000000000000000000000000",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2024-11-21T06:00:00+00:00",
+      "message": "commit dup_bob_",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 20,
+          "deletions": 0,
+          "patch": "+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)\n+result = compute_something_important(input_data, config_params)"
+        }
+      ]
+    }
+  ],
+  "reviews": [],
+  "truncated": false
+}

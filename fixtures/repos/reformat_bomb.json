@@ -1,0 +1,183 @@
+{
+  "repo": "demo/reformat_bomb",
+  "commits": [
+    {
+      "sha": "reform_a00000000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-17T12:00:00+00:00",
+      "message": "commit reform_a",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)\n+if condition_8:\n+    do_something_alice__8()\n+for item in alice_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "reform_a01000000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-18T08:00:00+00:00",
+      "message": "commit reform_a",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)\n+if condition_8:\n+    do_something_alice__8()\n+for item in alice_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "reform_a02000000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-19T04:00:00+00:00",
+      "message": "commit reform_a",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)\n+if condition_8:\n+    do_something_alice__8()\n+for item in alice_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "reform_a03000000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-20T00:00:00+00:00",
+      "message": "commit reform_a",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)\n+if condition_8:\n+    do_something_alice__8()\n+for item in alice_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "reform_a04000000000000000000000000000000",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2024-11-20T20:00:00+00:00",
+      "message": "commit reform_a",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def alice_func_0(x):\n+    return x * 0\n+class alice_Class1:\n+    def method(self): pass\n+result_2 = compute_alice_value(2)\n+if condition_3:\n+    do_something_alice__3()\n+for item in alice_items_4:\n+    process(item)\n+def alice_func_5(x):\n+    return x * 5\n+class alice_Class6:\n+    def method(self): pass\n+result_7 = compute_alice_value(7)\n+if condition_8:\n+    do_something_alice__8()\n+for item in alice_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "reform_b00000000000000000000000000000000",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2024-11-21T16:00:00+00:00",
+      "message": "commit reform_b",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def bob_func_0(x):\n+    return x * 0\n+class bob_Class1:\n+    def method(self): pass\n+result_2 = compute_bob_value(2)\n+if condition_3:\n+    do_something_bob__3()\n+for item in bob_items_4:\n+    process(item)\n+def bob_func_5(x):\n+    return x * 5\n+class bob_Class6:\n+    def method(self): pass\n+result_7 = compute_bob_value(7)\n+if condition_8:\n+    do_something_bob__8()\n+for item in bob_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "reform_b01000000000000000000000000000000",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2024-11-22T12:00:00+00:00",
+      "message": "commit reform_b",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def bob_func_0(x):\n+    return x * 0\n+class bob_Class1:\n+    def method(self): pass\n+result_2 = compute_bob_value(2)\n+if condition_3:\n+    do_something_bob__3()\n+for item in bob_items_4:\n+    process(item)\n+def bob_func_5(x):\n+    return x * 5\n+class bob_Class6:\n+    def method(self): pass\n+result_7 = compute_bob_value(7)\n+if condition_8:\n+    do_something_bob__8()\n+for item in bob_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "reform_b02000000000000000000000000000000",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2024-11-23T08:00:00+00:00",
+      "message": "commit reform_b",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def bob_func_0(x):\n+    return x * 0\n+class bob_Class1:\n+    def method(self): pass\n+result_2 = compute_bob_value(2)\n+if condition_3:\n+    do_something_bob__3()\n+for item in bob_items_4:\n+    process(item)\n+def bob_func_5(x):\n+    return x * 5\n+class bob_Class6:\n+    def method(self): pass\n+result_7 = compute_bob_value(7)\n+if condition_8:\n+    do_something_bob__8()\n+for item in bob_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "reform_b03000000000000000000000000000000",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2024-11-24T04:00:00+00:00",
+      "message": "commit reform_b",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def bob_func_0(x):\n+    return x * 0\n+class bob_Class1:\n+    def method(self): pass\n+result_2 = compute_bob_value(2)\n+if condition_3:\n+    do_something_bob__3()\n+for item in bob_items_4:\n+    process(item)\n+def bob_func_5(x):\n+    return x * 5\n+class bob_Class6:\n+    def method(self): pass\n+result_7 = compute_bob_value(7)\n+if condition_8:\n+    do_something_bob__8()\n+for item in bob_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "reform_b04000000000000000000000000000000",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2024-11-25T00:00:00+00:00",
+      "message": "commit reform_b",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 18,
+          "deletions": 0,
+          "patch": "+def bob_func_0(x):\n+    return x * 0\n+class bob_Class1:\n+    def method(self): pass\n+result_2 = compute_bob_value(2)\n+if condition_3:\n+    do_something_bob__3()\n+for item in bob_items_4:\n+    process(item)\n+def bob_func_5(x):\n+    return x * 5\n+class bob_Class6:\n+    def method(self): pass\n+result_7 = compute_bob_value(7)\n+if condition_8:\n+    do_something_bob__8()\n+for item in bob_items_9:\n+    process(item)"
+        }
+      ]
+    },
+    {
+      "sha": "reform_c_reformat0000000000000000000000",
+      "author_email": "carol@uni.edu",
+      "author_login": "carol",
+      "authored_at": "2024-11-25T20:00:00+00:00",
+      "message": "reformat",
+      "parents": 1,
+      "files": [
+        {
+          "path": "main.py",
+          "additions": 50,
+          "deletions": 50,
+          "patch": "-def func_0(x): return x\n-def func_1(x): return x\n-def func_2(x): return x\n-def func_3(x): return x\n-def func_4(x): return x\n-def func_5(x): return x\n-def func_6(x): return x\n-def func_7(x): return x\n-def func_8(x): return x\n-def func_9(x): return x\n-def func_10(x): return x\n-def func_11(x): return x\n-def func_12(x): return x\n-def func_13(x): return x\n-def func_14(x): return x\n-def func_15(x): return x\n-def func_16(x): return x\n-def func_17(x): return x\n-def func_18(x): return x\n-def func_19(x): return x\n-def func_20(x): return x\n-def func_21(x): return x\n-def func_22(x): return x\n-def func_23(x): return x\n-def func_24(x): return x\n-def func_25(x): return x\n-def func_26(x): return x\n-def func_27(x): return x\n-def func_28(x): return x\n-def func_29(x): return x\n-def func_30(x): return x\n-def func_31(x): return x\n-def func_32(x): return x\n-def func_33(x): return x\n-def func_34(x): return x\n-def func_35(x): return x\n-def func_36(x): return x\n-def func_37(x): return x\n-def func_38(x): return x\n-def func_39(x): return x\n-def func_40(x): return x\n-def func_41(x): return x\n-def func_42(x): return x\n-def func_43(x): return x\n-def func_44(x): return x\n-def func_45(x): return x\n-def func_46(x): return x\n-def func_47(x): return x\n-def func_48(x): return x\n-def func_49(x): return x\n+def func_0( x ): return x\n+def func_1( x ): return x\n+def func_2( x ): return x\n+def func_3( x ): return x\n+def func_4( x ): return x\n+def func_5( x ): return x\n+def func_6( x ): return x\n+def func_7( x ): return x\n+def func_8( x ): return x\n+def func_9( x ): return x\n+def func_10( x ): return x\n+def func_11( x ): return x\n+def func_12( x ): return x\n+def func_13( x ): return x\n+def func_14( x ): return x\n+def func_15( x ): return x\n+def func_16( x ): return x\n+def func_17( x ): return x\n+def func_18( x ): return x\n+def func_19( x ): return x\n+def func_20( x ): return x\n+def func_21( x ): return x\n+def func_22( x ): return x\n+def func_23( x ): return x\n+def func_24( x ): return x\n+def func_25( x ): return x\n+def func_26( x ): return x\n+def func_27( x ): return x\n+def func_28( x ): return x\n+def func_29( x ): return x\n+def func_30( x ): return x\n+def func_31( x ): return x\n+def func_32( x ): return x\n+def func_33( x ): return x\n+def func_34( x ): return x\n+def func_35( x ): return x\n+def func_36( x ): return x\n+def func_37( x ): return x\n+def func_38( x ): return x\n+def func_39( x ): return x\n+def func_40( x ): return x\n+def func_41( x ): return x\n+def func_42( x ): return x\n+def func_43( x ): return x\n+def func_44( x ): return x\n+def func_45( x ): return x\n+def func_46( x ): return x\n+def func_47( x ): return x\n+def func_48( x ): return x\n+def func_49( x ): return x"
+        }
+      ]
+    }
+  ],
+  "reviews": [],
+  "truncated": false
+}

@@ -1,0 +1,12 @@
+[
+  {"id": "N1", "hours_left": 48, "remaining_hours": 2, "requested_hours": 12, "deferrals_used": 0, "expected_decision": "grant", "expected_granted": 12, "note": "max_D=33, grant 12"},
+  {"id": "N2", "hours_left": 24, "remaining_hours": 3, "requested_hours": 12, "deferrals_used": 0, "expected_decision": "counter", "expected_granted": 2, "note": "max_D=2, counter"},
+  {"id": "N3", "hours_left": 10, "remaining_hours": 2, "requested_hours": 6, "deferrals_used": 0, "expected_decision": "refuse", "expected_granted": null, "note": "max_D=-5, refuse not_enough_time"},
+  {"id": "N4", "hours_left": 72, "remaining_hours": 1, "requested_hours": 24, "deferrals_used": 2, "expected_decision": "refuse", "expected_granted": null, "note": "deferral_limit"},
+  {"id": "N5", "hours_left": 36, "remaining_hours": 2.4, "requested_hours": 10, "deferrals_used": 0, "expected_decision": "grant", "expected_granted": 10, "note": "just barely grant boundary"},
+  {"id": "N6", "hours_left": 48, "remaining_hours": 0, "requested_hours": 6, "deferrals_used": 0, "expected_decision": "grant", "expected_granted": 6, "note": "remaining_hours=0"},
+  {"id": "N7", "hours_left": 48, "remaining_hours": 2, "requested_hours": 0, "deferrals_used": 0, "expected_decision": "invalid", "expected_granted": null, "note": "requested_hours=0"},
+  {"id": "N8", "hours_left": 48, "remaining_hours": 2, "requested_hours": 200, "deferrals_used": 0, "expected_decision": "invalid", "expected_granted": null, "note": "requested_hours>168"},
+  {"id": "N9", "hours_left": 3, "remaining_hours": 2, "requested_hours": 2, "deferrals_used": 0, "expected_decision": "refuse", "expected_granted": null, "note": "tiny hours_left, refuse"},
+  {"id": "N10", "hours_left": 25, "remaining_hours": 3, "requested_hours": 20, "deferrals_used": 0, "expected_decision": "counter", "expected_granted": 3, "note": "max_D=floor(3.4)=3, counter with 3"}
+]
