@@ -201,7 +201,7 @@ Safety gate tests and held-out cases come **first**. Real WhatsApp/email is **se
 - [x] **Failures H2/H3 (`member_count` = 3, expected 2), a real finding for Reina (A):** after a sandbox visitor analyzes a 2-person scenario, `services/analysis.py` (~L122) appends the visitor as a 0-commit "Coordinator" member, so the fair share becomes 1/3 instead of 1/2. Identity merge and bot exclusion themselves worked.
 - [x] Release check: **no cross-user leak** (H9 ✅) and **no approval bypass** (H10 ✅, H8 ✅) in either run.
 - [x] `evals/write_results.py` written (my `write_results` part).
-- [ ] Generate the summary: `python -m evals.write_results evals/agent_results_run1_nollm.json evals/agent_results_llm.json` → `evals/agent_results.md` (currently still the empty template).
+- [x] Summary generated: `evals/agent_results.md` (Run 1 first held-out no-LLM 13/15 · Run 2 LLM 13/15 · notes · H2/H3 analysis).
 - [ ] Send H2/H3 to Reina.
 
 **Phase 5 log (handoff):**
