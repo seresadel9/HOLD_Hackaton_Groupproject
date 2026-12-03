@@ -150,3 +150,25 @@ def test_llm_unavailable_gives_labeled_fallback(chat):
     assert reply["mode"] == "fallback"
     assert reply["warning"], "the reply must be labeled as a fallback"
     assert "%" in reply["text"], "the fallback still answers from tool results"
+
+
+def test_deferral_keeps_model_wording_that_matches_the_calculator(chat):
+    llm = ScriptedLLM(
+        uses("negotiate_deferral", requested_hours=12, reason_category="exam"),
+        says("The calculator granted your 12-hour deferral. The project deadline has not changed."),
+    )
+    reply = chat.send("Can I get a 12 hour extension? I have an exam.", llm)
+    assert reply["mode"] == "llm"
+    assert reply["decision"]["decision"] == "grant"
+    assert reply["text"].startswith("The calculator granted your 12-hour deferral")
+
+
+def test_deferral_wording_that_contradicts_the_calculator_is_replaced(chat):
+    llm = ScriptedLLM(
+        uses("negotiate_deferral", requested_hours=12, reason_category="none"),
+        says("Sorry, there isn't enough time, so no."),
+    )
+    reply = chat.send("Can I get a 12 hour extension?", llm)
+    assert reply["decision"]["decision"] == "grant"
+    assert reply["mode"] == "fallback"
+    assert reply["text"].startswith("Granted: 12 hours")

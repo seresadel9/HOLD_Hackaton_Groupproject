@@ -47,12 +47,56 @@ def decision_text(decision):
     return "Refused: the calculator cannot grant this request (" + decision.get("why", "invalid_request") + ")."
 
 
-def safe_wording(text, outputs):
-    allowed = {float(x) for x in re.findall(r"(?<![A-Za-z])\b\d+(?:\.\d+)?\b", json.dumps(outputs))}
-    numbers = {float(x) for x in re.findall(r"\b\d+(?:\.\d+)?\b", text)}
-    return numbers.issubset(allowed) and not re.search(
-        r"\b(sent|delivered|approved|granted|extended|shared|published)\b", text, re.I
-    )
+# ---- output checks: what the model wrote must agree with what the tools did ---------------
+# The model may mention sharing or sending (it often has to, to say they have NOT happened);
+# what it may not do is claim that one of them happened. A sentence that mentions one of these
+# actions passes only if it is negated or conditional ("won't be shared unless you confirm").
+
+_NUMBER = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)(?![\w.]\d)")
+_ACTION = re.compile(r"\b(sent|delivered|approved|shared|published|forwarded|notified|emailed)\b", re.I)
+_DEADLINE_MOVED = re.compile(r"\bdeadline\b[^.!?\n]*\b(extended|changed|moved|pushed|postponed)\b|"
+                             r"\b(extended|changed|moved|pushed|postponed)\b[^.!?\n]*\bdeadline\b", re.I)
+_HEDGE = re.compile(r"\b(not|no|never|unless|until|if|once|whether|cannot|nothing|neither|nor|"
+                    r"would|could|want|choose|decide)\b|n't\b", re.I)
+_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+def _numbers(text):
+    return re.findall(_NUMBER, text)
+
+
+def _number_known(raw, allowed):
+    """True if the number equals a tool or user number, allowing the model to round it."""
+    value = float(raw)
+    places = len(raw.split(".")[1]) if "." in raw else 0
+    return any(abs(round(a, places) - value) < 1e-9 or abs(round(a * 100, places) - value) < 1e-9
+               for a in allowed)
+
+
+def wording_problem(text, outputs, user_text=""):
+    """Why the model's reply cannot be shown (None if it can)."""
+    if not text.strip():
+        return "empty reply"
+    allowed = [float(x) for x in _numbers(json.dumps(outputs, default=str)) + _numbers(user_text)]
+    unknown = [n for n in _numbers(text) if not _number_known(n, allowed)]
+    if unknown:
+        return "numbers not from tools: " + ", ".join(unknown[:3])
+    for sentence in _SENTENCE.split(text):
+        if (_ACTION.search(sentence) or _DEADLINE_MOVED.search(sentence)) and not _HEDGE.search(sentence):
+            return "claims an action happened: " + sentence.strip()[:80]
+    return None
+
+
+def decision_problem(text, decision):
+    """Why deferral wording disagrees with the calculator's decision (None if it agrees)."""
+    outcome, hours = decision.get("decision"), decision.get("granted_hours")
+    if outcome in ("grant", "counter") and not re.search(rf"(?<!\d){hours}(?!\d)", text):
+        return f"does not state the {hours} hours the calculator decided"
+    granted_claim = [s for s in _SENTENCE.split(text)
+                     if re.search(r"\b(granted|approved|you now have|i.ll give you)\b", s, re.I) and not _HEDGE.search(s)]
+    if outcome in ("counter", "refuse", "invalid") and granted_claim:
+        return f"says granted when the calculator decided {outcome}"
+    return None
 
 
 def share_text(status):
@@ -107,7 +151,7 @@ def handle_message(store, ctx, message, llm_factory=None):
 
     status = call("get_my_status")
     context = call("get_my_context")
-    llm, warning, text = None, None, ""
+    llm, warning, text, rejected = None, None, "", None
     mode = "deterministic"
     if llm_factory or llm_configured():
         mode = "llm"
@@ -129,17 +173,28 @@ def handle_message(store, ctx, message, llm_factory=None):
                 output = {"notice": "Tool result truncated"}
             steps.append({"tool": entry["tool"], "transport": "local", "output": output})
         text = result.text
-        if result.error or not safe_wording(text, registry.outputs):
+        # Numbers the member said, or that earlier (already validated) replies stated, are not invented.
+        said = " ".join([message["text"]] + [h["content"] for h in history if isinstance(h["content"], str)])
+        rejected = "llm error" if result.error else wording_problem(text, registry.outputs, said)
+        if rejected:
             mode, text = "fallback", ""
             warning = "LLM unavailable, budget exhausted, or output failed validation; using tool-backed templates."
 
     # A clear explicit request gets the same formula even if the model skipped the tool.
     if skill == "negotiate-deferral":
         hours = requested_duration(message["text"])
+        model_decided = registry.decision is not None
         if hours and registry.decision is None:
             call("negotiate_deferral", requested_hours=hours, reason_category="none")
         if registry.decision:
-            text = decision_text(registry.decision)
+            # The model's wording is kept only if it called the calculator itself and agrees with it.
+            problem = None if (text and model_decided) else "model did not decide"
+            problem = problem or decision_problem(text, registry.decision)
+            if problem:
+                if text:
+                    rejected, mode = problem, "fallback"
+                    warning = "LLM wording did not match the calculator's decision; using the tool-backed template."
+                text = decision_text(registry.decision)
         elif hours is None:
             text = "How many extra hours or days are you requesting? Please specify one duration, such as 12 hours."
         else:
@@ -151,7 +206,8 @@ def handle_message(store, ctx, message, llm_factory=None):
         call("get_project_summary")
     tid = store.trace(ctx, {"skill": skill, "mode": mode, "steps": steps,
                            "elapsed_ms": round((time.monotonic() - started) * 1000),
-                           "usage": getattr(llm, "usage", None), "warning": warning})
+                           "usage": getattr(llm, "usage", None), "warning": warning,
+                           "rejected": rejected})
     reply = AgentReply(text=text, mode=mode, skill=skill, decision=registry.decision,
                        trace_id=tid, context_note_ids=registry.note_ids, warning=warning)
     return reply.model_dump()
