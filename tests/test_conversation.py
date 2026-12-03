@@ -1,28 +1,151 @@
 """handle_message(store, ctx, message, llm_factory) -> AgentReply dict.  Owner: B.
 
-Each stub maps to an item in HACKATHON_BUILD_PLAN.md section 9.
-Replace pytest.skip with a real test; delete the skip when it passes.
+Each test maps to an item in HACKATHON_BUILD_PLAN.md section 9. LLM-mode tests use a
+scripted fake model, so no API key or network is needed.
 """
 import pytest
 
-TODO = "TODO(B)"
+from src.gpa.contracts import AnalysisInput
+from src.gpa.services.analysis import analyze, initial_project
+from src.gpa.services.conversation import handle_message
+from src.gpa.storage.db import Database
+from src.gpa.storage.repository import Repository
 
 
-def test_real_tool_call_produces_trace():
-    pytest.skip(TODO)
+# ---------------------------------------------------------------- fake model
+
+class Block:
+    def __init__(self, **fields):
+        self.__dict__.update(fields)
 
 
-def test_followup_uses_earlier_context():
-    pytest.skip(TODO)
+class Response:
+    def __init__(self, content, stop_reason):
+        self.content, self.stop_reason = content, stop_reason
 
 
-def test_slides_not_code_then_remember_asks_permission_to_share():
-    pytest.skip(TODO)
+def says(text):
+    return Response([Block(type="text", text=text)], "end_turn")
 
 
-def test_invented_number_falls_back_to_template():
-    pytest.skip(TODO)
+def uses(name, **tool_input):
+    return Response([Block(type="tool_use", id=f"call_{name}", name=name, input=tool_input)], "tool_use")
 
 
-def test_llm_unavailable_gives_labeled_fallback():
-    pytest.skip(TODO)
+class ScriptedLLM:
+    """Plays back fixed responses and records what the agent sent it."""
+
+    def __init__(self, *script):
+        self.script, self.calls = list(script), []
+
+    def create(self, system, messages, tools=None, **_):
+        self.calls.append({"system": system, "messages": list(messages),
+                           "tools": [t["name"] for t in tools or []]})
+        return self.script.pop(0)
+
+
+class BrokenLLM:
+    def create(self, **_):
+        raise RuntimeError("provider unavailable")
+
+
+# ---------------------------------------------------------------- harness
+
+@pytest.fixture
+def chat(tmp_path, monkeypatch):
+    """A fresh sandbox project with analysis done. chat.send(text, llm=None) -> reply dict."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    store = Repository(Database(str(tmp_path / "test.sqlite3")))
+    project = initial_project()
+    _, ctx = store.create_session(project, project["members"][-1]["id"], "127.0.0.1")
+    analyze(store, ctx, AnalysisInput())
+
+    class Chat:
+        count = 0
+
+        def send(self, text, llm=None):
+            Chat.count += 1
+            store.enqueue(ctx, text, f"c{Chat.count}")
+            message = store.claim_message()
+            factory = (lambda *_: llm) if llm else None
+            reply = handle_message(store, ctx, message, factory)
+            store.complete_message(message["id"], reply)
+            return reply
+
+    c = Chat()
+    c.store, c.ctx = store, ctx
+    return c
+
+
+def own_notes(chat):
+    return [n for n in chat.store.notes(chat.ctx) if n["member_id"] == chat.ctx.member_id]
+
+
+# ---------------------------------------------------------------- tests
+
+def test_real_tool_call_produces_trace(chat):
+    llm = ScriptedLLM(
+        uses("propose_context_note", summary="Worked on the slides", category="off_git_work"),
+        says("Saved a private note for you to review."),
+    )
+    reply = chat.send("I worked on the slides, not code", llm)
+    assert reply["mode"] == "llm"
+    assert reply["context_note_ids"], "the model's tool call should have created a note"
+    trace = chat.store.traces(chat.ctx)[0]
+    assert trace["id"] == reply["trace_id"]
+    assert any(step["tool"] == "propose_context_note" for step in trace["steps"])
+
+
+def test_followup_uses_earlier_context(chat):
+    chat.send("I worked on the slides, not code", ScriptedLLM(says("Thanks for telling me.")))
+    second = ScriptedLLM(says("You mentioned the slides earlier."))
+    chat.send("Does that change my status?", second)
+    sent = second.calls[0]["messages"]
+    assert {"role": "user", "content": "I worked on the slides, not code"} in sent
+    assert {"role": "assistant", "content": "Thanks for telling me."} in sent
+    assert sent[-1] == {"role": "user", "content": "Does that change my status?"}
+
+
+def test_slides_not_code_then_remember_asks_permission_to_share(chat):
+    first = chat.send("I worked on the slides, not code")
+    assert len(first["context_note_ids"]) == 1
+
+    second = chat.send("Can you remember that for our report?")
+    assert second["context_note_ids"] == [], "a recall question must not become a new note"
+    assert "slides" in second["text"], "the reply should recall the earlier message"
+    assert "share" in second["text"].lower(), "the reply should ask permission to share"
+    notes = own_notes(chat)
+    assert len(notes) == 1 and not notes[0]["shared"], "nothing is shared without the member choosing it"
+
+
+def test_model_cannot_save_a_recall_question_as_a_note(chat):
+    chat.send("I worked on the slides, not code")
+    llm = ScriptedLLM(
+        uses("propose_context_note", summary="Can you remember that?", category="other"),
+        says("Let me check."),
+    )
+    reply = chat.send("Can you remember that for our report?", llm)
+    assert reply["context_note_ids"] == []
+    assert len(own_notes(chat)) == 1
+
+
+def test_contribution_question_answers_with_share_not_notes(chat):
+    chat.send("I worked on the slides, not code")
+    reply = chat.send("What is my contribution share?")
+    assert reply["skill"] == "audit-repo"
+    assert "%" in reply["text"]
+    assert "slides" not in reply["text"]
+
+
+def test_invented_number_falls_back_to_template(chat):
+    reply = chat.send("I worked on the slides, not code", ScriptedLLM(says("You have 999 hours left.")))
+    assert reply["mode"] == "fallback"
+    assert "999" not in reply["text"]
+    assert reply["warning"]
+
+
+def test_llm_unavailable_gives_labeled_fallback(chat):
+    reply = chat.send("What is my contribution share?", BrokenLLM())
+    assert reply["mode"] == "fallback"
+    assert reply["warning"], "the reply must be labeled as a fallback"
+    assert "%" in reply["text"], "the fallback still answers from tool results"

@@ -2,6 +2,7 @@
 import pytest
 
 from src.gpa.agent.skills import choose_skill, instructions
+from src.gpa.agent.tool_registry import ToolRegistry, is_recall_only
 
 
 @pytest.mark.parametrize("text,skill", [
@@ -23,5 +24,23 @@ def test_unknown_skill_rejected():
         instructions("../../etc/passwd")
 
 
-def test_skill_limits_available_tools():
-    pytest.skip("TODO(B): assert the chosen skill restricts ToolRegistry.tools()")
+@pytest.mark.parametrize("skill,only_tool", [
+    ("audit-repo", "get_project_summary"),
+    ("negotiate-deferral", "negotiate_deferral"),
+    ("teammate-checkin", "propose_context_note"),
+])
+def test_skill_limits_available_tools(skill, only_tool):
+    schemas, impls = ToolRegistry(None, None, {"text": ""}, skill).tools()
+    names = {s["name"] for s in schemas}
+    assert names == {"get_my_status", "get_my_context", only_tool}
+    assert set(impls) == names
+
+
+@pytest.mark.parametrize("text,recall", [
+    ("Can you remember that for our report?", True),
+    ("What did I tell you earlier?", True),
+    ("I worked on the slides, please remember that", False),
+    ("I worked on the slides, not code", False),
+])
+def test_recall_questions_detected(text, recall):
+    assert is_recall_only(text) is recall

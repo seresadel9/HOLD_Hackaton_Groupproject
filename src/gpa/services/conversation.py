@@ -6,7 +6,7 @@ import time
 from src.gpa import config
 from src.gpa.agent.loop import run_agent
 from src.gpa.agent.skills import choose_skill, instructions
-from src.gpa.agent.tool_registry import ToolRegistry, requested_duration
+from src.gpa.agent.tool_registry import NEW_INFO, ToolRegistry, is_recall_only, requested_duration
 from src.gpa.contracts import AgentReply
 from src.gpa.services.context import conversation_history
 from src.gpa.storage.repository import ServiceError
@@ -54,6 +54,43 @@ def safe_wording(text, outputs):
     return numbers.issubset(allowed) and not re.search(
         r"\b(sent|delivered|approved|granted|extended|shared|published)\b", text, re.I
     )
+
+
+def share_text(status):
+    if not status["analysis_available"]:
+        return "Run analysis to load contribution evidence, or tell me about your work and blockers."
+    return f"Your Git contribution share is {status['share_pct']}% versus an equal share of " \
+           f"{status['fair_pct']}%. There are {status['hours_left']} hours left. " \
+           "This measures repository activity, not total effort. Tell me about any blockers or off-Git work."
+
+
+def recall_text(note):
+    """Quote the member's earlier note and ask before anything is shared."""
+    quoted = f"Earlier you told me: \"{note['summary']}\"."
+    if note["shared"]:
+        return quoted + " You already confirmed it and chose to include it in the team report."
+    return quoted + " It is saved as a private note and is not in the team report. " \
+                    "Would you like a summary of it included? If so, review or edit it in the Context panel " \
+                    "and choose to share it there; I cannot share it for you. Git scores are unchanged."
+
+
+def fallback_text(skill, text, status, context, ctx, call):
+    """Tool-backed template reply, used without an LLM or when its output fails validation."""
+    own = [n for n in context["notes"] if n["member_id"] == ctx.member_id]
+    if skill == "audit-repo":
+        return share_text(status)
+    if is_recall_only(text):
+        if own:
+            return recall_text(own[-1])
+        return "I don't have anything saved from you yet. Tell me what you'd like me to remember, " \
+               "such as work you did outside Git or a blocker."
+    if skill == "teammate-checkin" and (NEW_INFO.search(text) or re.search(r"\b(remember|save)\b", text, re.I)):
+        call("propose_context_note", summary=text[:config.NOTE_MAX_CHARS], category="other")
+        return "I saved a private, unconfirmed note from your message. Review or edit it in Context, " \
+               "then explicitly choose whether to include it in the report. Git scores are unchanged."
+    if own:
+        return recall_text(own[-1])
+    return share_text(status)
 
 
 def handle_message(store, ctx, message, llm_factory=None):
@@ -109,23 +146,7 @@ def handle_message(store, ctx, message, llm_factory=None):
         else:
             text = "Run an analysis before requesting a deferral."
     elif not text:
-        if skill == "teammate-checkin" and re.search(
-            r"\b(worked|working|blocker|blocked|exam|research|slides|design|remember|save)\b",
-            message["text"], re.I
-        ):
-            call("propose_context_note", summary=message["text"][:config.NOTE_MAX_CHARS], category="other")
-            text = "I saved a private, unconfirmed note from your message. Review or edit it in Context, " \
-                   "then explicitly choose whether to include it in the report. Git scores are unchanged."
-        elif context["notes"]:
-            note = context["notes"][-1]
-            text = "Your stored context says: " + note["summary"] + \
-                   "\nThis is attributed context, not verified Git contribution. Use Context to review its visibility."
-        elif status["analysis_available"]:
-            text = f"Your Git contribution share is {status['share_pct']}% versus an equal share of " \
-                   f"{status['fair_pct']}%. There are {status['hours_left']} hours left. " \
-                   "This measures repository activity, not total effort. Tell me about any blockers or off-Git work."
-        else:
-            text = "Run analysis to load contribution evidence, or tell me about your work and blockers."
+        text = fallback_text(skill, message["text"], status, context, ctx, call)
 
     if skill == "audit-repo" and not any(s["tool"] == "get_project_summary" for s in steps):
         call("get_project_summary")

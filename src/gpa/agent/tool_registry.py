@@ -19,6 +19,18 @@ def requested_duration(text):
     return int(hours) if hours.is_integer() and 1 <= hours <= 168 else None
 
 
+# "Can you remember that?" refers back to something already said; it carries no new facts.
+_RECALL = re.compile(r"\b(remember|recall|what did i (?:say|tell you|mention)|you saved|my notes?)\b", re.I)
+# Words that mean the message itself reports work, a blocker or availability worth noting.
+NEW_INFO = re.compile(r"\b(worked|working|work on|blocker|blocked|exam|research|slides|design|busy|sick|away|"
+                      r"travell?ing|debugg\w*|wrote|built|made|finished)\b", re.I)
+
+
+def is_recall_only(text):
+    """True when a message asks about earlier context without adding new information."""
+    return bool(_RECALL.search(text)) and not NEW_INFO.search(text)
+
+
 def tool_schema(name, description, model=None):
     schema = model.model_json_schema() if model else {"type": "object", "properties": {}, "additionalProperties": False}
     return {"name": name, "description": description, "input_schema": schema}
@@ -74,6 +86,11 @@ class ToolRegistry:
 
     def note(self, **kwargs):
         parsed = NoteInput.model_validate(kwargs)
+        # Refuse before acting: a recall question is not new context and must not become a note.
+        if is_recall_only(self.message["text"]):
+            return {"error": "Not saved: this message asks about earlier context and adds nothing new.",
+                    "next": "Read get_my_context, quote the member's earlier note, and ask whether they want "
+                            "a summary of it shared. Do not propose a new note."}
         nid = self.store.note(self.ctx, self.message["id"], parsed.summary, parsed.category)
         if nid not in self.note_ids:
             self.note_ids.append(nid)
