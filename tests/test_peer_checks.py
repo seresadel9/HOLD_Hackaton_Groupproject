@@ -205,3 +205,31 @@ def test_confirmation_for_one_member_does_not_unlock_another(app):
         app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
     other = next(m for m in ("m1", "m2", "m3") if m != me)
     assert app.post(f"/projects/{pid}/outbox", json={"member_id": other}, headers=auth).status_code == 409
+
+
+# ---- Visibility: live members never see the nudge deliberation about themselves ----
+
+def test_live_member_does_not_see_nudge_check_about_themselves(app):
+    pid, auth, me, check = analysed_freerider(app)          # subject is `me` (m4)
+    subject_live = add_member_session(app, pid, me, mode="live")
+    teammate_live = add_member_session(app, pid, "m1", mode="live")
+    assert app.get(f"/projects/{pid}/checks", headers=subject_live).json()["checks"] == []
+    # Even with the id, the check behaves as if it does not exist (404, not 403).
+    r = app.post(f"/projects/{pid}/checks/{check['id']}/votes", json={"vote": True}, headers=subject_live)
+    assert r.status_code == 404
+    seen = app.get(f"/projects/{pid}/checks", headers=teammate_live).json()["checks"]
+    assert [c["id"] for c in seen] == [check["id"]] and seen[0]["about_you"] is False
+
+
+def test_sandbox_visitor_still_sees_it_labelled(app):
+    pid, auth, me, check = analysed_freerider(app)
+    assert check["about_you"] is True and check["can_vote"] is False
+
+
+def test_live_member_still_sees_their_own_work_claim(app):
+    pid, auth, me = sandbox(app)
+    nid = _note(app, pid, me, confirmed=True, shared=True)
+    app.post(f"/projects/{pid}/checks", json={"note_id": nid}, headers=auth)
+    subject_live = add_member_session(app, pid, me, mode="live")
+    claims = app.get(f"/projects/{pid}/checks", headers=subject_live).json()["checks"]
+    assert len(claims) == 1 and claims[0]["kind"] == "work_claim" and claims[0]["about_you"] is True

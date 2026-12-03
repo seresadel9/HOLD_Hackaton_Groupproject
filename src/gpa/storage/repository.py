@@ -320,7 +320,16 @@ class Repository:
                       "needed": min(config.PEER_MIN_RESPONSES, len(eligible))},
             "my_vote": mine,
             "can_vote": row["status"] == "open" and mine is None and viewer_id in eligible,
+            # Only ever true in the sandbox: live mode hides nudge checks about the viewer.
+            "about_you": row["subject_member_id"] == viewer_id,
         }
+
+    @staticmethod
+    def _hidden_from(ctx, row):
+        """In a real team, nobody sees the "should we nudge you?" deliberation about
+        themselves; they only see the outcome (an approved check-in). The sandbox
+        visitor plays every role on synthetic data, so it stays visible there."""
+        return ctx.mode == "live" and row["kind"] == "nudge" and row["subject_member_id"] == ctx.member_id
 
     @staticmethod
     def _member_ids(con, project_id):
@@ -340,14 +349,15 @@ class Repository:
                 args.append(status)
             rows = con.execute(query + " ORDER BY created", args).fetchall()
             return [self._check_view(con, r, ctx.member_id,
-                                     [m for m in members if m != r["subject_member_id"]]) for r in rows]
+                                     [m for m in members if m != r["subject_member_id"]])
+                    for r in rows if not self._hidden_from(ctx, r)]
 
     def peer_check(self, ctx, check_id):
         with self.db.transaction() as con:
             self._expire_checks(con, ctx.project_id)
             row = con.execute("SELECT * FROM peer_checks WHERE id=? AND project_id=?",
                               (check_id, ctx.project_id)).fetchone()
-            if not row:
+            if not row or self._hidden_from(ctx, row):
                 raise ServiceError("Check not found.", 404)
             members = self._member_ids(con, ctx.project_id)
             view = self._check_view(con, row, ctx.member_id,
@@ -365,7 +375,7 @@ class Repository:
             self._expire_checks(con, ctx.project_id)
             row = con.execute("SELECT * FROM peer_checks WHERE id=? AND project_id=?",
                               (check_id, ctx.project_id)).fetchone()
-            if not row:
+            if not row or self._hidden_from(ctx, row):
                 raise ServiceError("Check not found.", 404)
             if row["status"] != "open":
                 raise ServiceError(f"This check is already {row['status']}.", 409)
