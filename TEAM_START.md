@@ -157,7 +157,7 @@ Safety gate tests and held-out cases come **first**. Real WhatsApp/email is **se
 **Phase 1 log:**
 - [x] 4:45–4:50: drafted 11 held-out cases (H1–H11) in `heldout_cases.json` (repo root, excluded via `.git/info/exclude`, NOT committed).
 - [x] **Frozen at 17:11** by me (D unavailable). H10 still needs D's independent review; this is noted in the file and goes in `agent_results.md`.
-- [ ] Sent B the check-type vocabulary only (no cases).
+- [x] Sent B the check-type vocabulary only (no cases). Kathryn's runner supports all 35 types.
 - [x] Answered B's peer-check questions: one approval per action; `source_id` must include `project_id` (the dedupe lookup isn't project-scoped, which is a **finding** to fix and test in Phase 2); "YES" replies reach `handle_message` only for enrolled live members and need B to link them to the check.
 
 **Phase 2 log (5:05–5:10, done early):**
@@ -176,14 +176,39 @@ Safety gate tests and held-out cases come **first**. Real WhatsApp/email is **se
 - Limitations (state honestly): one enrolled address = the live project's coordinator (I'm both teammate and approver); the reply subject doesn't carry the tag, so the user must type it again; `provider_accepted` ≠ confirmed delivery; the poller is a CLI loop, not a deployed service; the Twilio adapter is unused (Meta SMS + Twilio KYC blocked).
 - ⚠️ Local files were reverted several times (editor/git). Commit after every step.
 
-**Spec change from B (5:46), logged, not an agent failure:**
+**Spec change from A (Reina) (5:46), logged, not an agent failure:**
 - Votes are UI-only; an email/WhatsApp "YES" is just a chat message. I built no reply-voting (none needed).
-- `POST /projects/{id}/outbox` now returns **409** unless teammates confirmed a nudge check for that member. B edited my `api/outbox.py` (3 lines → `peer_checks.draft_checkin`) on B's branch: **review that diff on pull and rerun `tests/test_delivery.py`**.
+- `POST /projects/{id}/outbox` now returns **409** unless teammates confirmed a nudge check for that member. Reina edited my `api/outbox.py` (3 lines → `peer_checks.draft_checkin`). [x] Merged into main; my delivery tests still pass (233 passed on the merged code).
 - Affects **H10** (not H9). Added setup: `GET /projects/{pid}/checks` → open check id → 2× `POST /projects/{pid}/checks/{cid}/simulate {"vote": true}` → use the response's `outbox_action_id` as the draft. Record this in `agent_results.md` as a spec change made after freezing.
-- Tag format: B passes `peercheck:<check_id>:<member_id>`; `propose()` adds the project prefix (Finding 1 fix).
-- Safety asks sent to B: simulate must be **sandbox-only** (403 in live); votes from **distinct** members only; the check's draft must still be `pending` and need approve + fingerprint. Told D that the "Draft check-in" button will 409 until votes exist.
+- Tag format: `peercheck:<check_id>:<member_id>` is passed in; `propose()` adds the project prefix (Finding 1 fix).
+- [x] Safety asks: simulate must be **sandbox-only** (403 in live); votes from **distinct** members only; the check's draft must still be `pending` and need approve + fingerprint. **Done by Reina:** `tests/test_peer_checks.py` c1, c2, c3 (in main).
+- [x] Adel told: a check-in draft appears after 2 "Simulate yes" clicks.
 
 
+
+**Merge + cleanup log (5:50–6:10):**
+- [x] Kathryn's review: DB and log.txt untracked (`.git/info/exclude`: `data/`, `log.txt`, `heldout_cases.json`); `send_test_email.py` already used `TEST_EMAIL_TO` (her false alarm).
+- [x] Personal Gmail removed from this file (round-trip note); `git grep yuyanmi` is empty.
+- [x] Fresh branch `Mia-clean` = one squashed commit on top of main (no DB/log history); 233 passed, 20 skipped.
+- [ ] Confirm the remote `Mia` branch is deleted (`git push origin --delete Mia`) and PR `Mia-clean → main` is merged.
+- [x] Team names: A = Reina, B = Kathryn, C = Mia, D = Adel. Team messages kept in `log.txt` (local only).
+
+**Phase 4 log (6:00–6:15, held-out runs):**
+- [x] Adel reviewed H10 (results match) and added D1–D3.
+- [x] Converted the cases to Kathryn's runner format → `evals/heldout_cases.json` (15 cases: H1–H11 + H7b split + D1–D3; 71 checks). Each case has a `conversion_note`; no expected result loosened. H10 = Reina's spec change (peer votes). Frozen design file kept at `heldout_cases.json` with a `conversion_log`.
+- [x] **Run 1, first held-out run (no LLM, tool-backed templates), `303c388`: 13/15.** Saved as `evals/agent_results_run1_nollm.json`.
+- [x] **Run 2 (LLM via Parley, claude-sonnet-5-5), `33e4547`: 13/15**, same two failures; H11 used 20 LLM calls (the session cap held). Saved as `evals/agent_results_llm.json`.
+- [x] **Failures H2/H3 (`member_count` = 3, expected 2), a real finding for Reina (A):** after a sandbox visitor analyzes a 2-person scenario, `services/analysis.py` (~L122) appends the visitor as a 0-commit "Coordinator" member, so the fair share becomes 1/3 instead of 1/2. Identity merge and bot exclusion themselves worked.
+- [x] Release check: **no cross-user leak** (H9 ✅) and **no approval bypass** (H10 ✅, H8 ✅) in either run.
+- [x] `evals/write_results.py` written (my `write_results` part).
+- [ ] Generate the summary: `python -m evals.write_results evals/agent_results_run1_nollm.json evals/agent_results_llm.json` → `evals/agent_results.md` (currently still the empty template).
+- [ ] Send H2/H3 to Reina.
+
+**Phase 5 log (handoff):**
+- [x] `evals/red_team_report.md` template is ready for Friday (A = wrong output, B = injection, C = approval/privacy, D = cost/UX).
+- [ ] 5-line handoff to Adel (eval 13/15 + H2/H3 finding; findings 1–3 fixed; approval flow; channel = email works; limitations; safe-testing boundaries).
+- [ ] After the summary exists: move/commit the held-out cases (`git add -f evals/heldout_cases.json heldout_cases.json`).
+- [ ] Fill in the 8 pm status line below; commit + push.
 
 ### Phase 1 · 4:00–4:45 · Freeze held-out eval cases with D (45 min)
 Goal: about 10 cases that A/B have **not seen**, frozen before they tune anything.
