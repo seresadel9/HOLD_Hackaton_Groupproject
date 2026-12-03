@@ -253,7 +253,7 @@ input:focus, select:focus { border-color: var(--gold); }
   <div class="nav-pills" id="navPills" style="display:none">
     <span class="nav-pill" id="pillFixture">Demo fixture: —</span>
     <span class="nav-pill" id="pillClock">Clock: 72h left</span>
-    <span class="nav-pill" id="pillAI">AI calls 0 / 30</span>
+    <span class="nav-pill" id="pillAI">AI calls 0</span>
   </div>
 </nav>
 
@@ -320,7 +320,7 @@ let projectId = null;
 let memberId = null;
 let analysisData = null;
 let currentChatMember = null;
-let aiCalls = 0;
+let aiCallLimit = null;
 
 function auth() {
   return token ? { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
@@ -415,6 +415,7 @@ async function resetSandbox() {
 async function loadFixtures() {
   try {
     const d = await apiFetch('GET', '/demo');
+    aiCallLimit = d.limits?.session_llm_calls ?? null;
     const sel = document.getElementById('fixtureSelect');
     sel.innerHTML = '<option value="">(live GitHub repo)</option>';
     (d.fixtures || []).forEach(f => {
@@ -426,6 +427,16 @@ async function loadFixtures() {
   } catch(e) {
     console.error('loadFixtures', e);
   }
+}
+
+// The server's own counter (model calls this session), not a count of chat turns.
+async function refreshAIPill() {
+  try {
+    const s = await apiFetch('GET', '/session');
+    const used = s.usage?.llm || 0;
+    document.getElementById('pillAI').textContent =
+      aiCallLimit ? `AI calls ${used} / ${aiCallLimit}` : `AI calls ${used}`;
+  } catch {}
 }
 
 // Run analysis
@@ -767,8 +778,7 @@ async function sendChat() {
     if (!reply) throw new Error('Agent timed out');
 
     addBubble('agent', 'FairShare', reply.text, reply.decision);
-    aiCalls++;
-    document.getElementById('pillAI').textContent = `AI calls ${aiCalls} / 30`;
+    refreshAIPill();
     if (reply.decision) renderWhyCol(reply.decision, msg);
     refreshNudgeOutbox();
     refreshNotes();
