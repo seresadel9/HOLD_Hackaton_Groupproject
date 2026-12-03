@@ -54,7 +54,8 @@ class BrokenLLM:
 @pytest.fixture
 def chat(tmp_path, monkeypatch):
     """A fresh sandbox project with analysis done. chat.send(text, llm=None) -> reply dict."""
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("PARLEY_API_KEY", raising=False)
+    monkeypatch.delenv("PARLEY_BASE_URL", raising=False)
     store = Repository(Database(str(tmp_path / "test.sqlite3")))
     project = initial_project()
     _, ctx = store.create_session(project, project["members"][-1]["id"], "127.0.0.1")

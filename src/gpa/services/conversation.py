@@ -1,9 +1,9 @@
 import json
-import os
 import re
 import time
 
 from src.gpa import config
+from src.gpa.agent.llm import llm_configured, parley_client
 from src.gpa.agent.loop import run_agent
 from src.gpa.agent.skills import choose_skill, instructions
 from src.gpa.agent.tool_registry import NEW_INFO, ToolRegistry, is_recall_only, requested_duration
@@ -14,8 +14,7 @@ from src.gpa.storage.repository import ServiceError
 
 class BudgetedLLM:
     def __init__(self, store, ctx, deadline):
-        from anthropic import Anthropic
-        self.client = Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"], max_retries=0)
+        self.client = parley_client(max_retries=0)
         self.store, self.ctx, self.deadline = store, ctx, deadline
         self.usage = {"input_tokens": 0, "output_tokens": 0, "calls": 0}
 
@@ -110,7 +109,7 @@ def handle_message(store, ctx, message, llm_factory=None):
     context = call("get_my_context")
     llm, warning, text = None, None, ""
     mode = "deterministic"
-    if llm_factory or os.environ.get("ANTHROPIC_API_KEY"):
+    if llm_factory or llm_configured():
         mode = "llm"
         llm = (llm_factory(store, ctx, started + config.TURN_TIMEOUT_SECONDS)
                if llm_factory else BudgetedLLM(store, ctx, started + config.TURN_TIMEOUT_SECONDS))
