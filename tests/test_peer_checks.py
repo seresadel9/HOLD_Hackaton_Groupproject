@@ -165,3 +165,71 @@ def test_reset_clears_checks(app):
     app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
     assert app.post("/sandbox/reset", headers=auth).status_code == 200
     assert app.get(f"/projects/{pid}/checks", headers=auth).json()["checks"] == []
+
+
+# ---- Option A: the peer vote is a real gate in front of every proactive check-in ----
+
+def test_manual_checkin_without_confirmed_vote_is_refused(app):
+    pid, auth, me, check = analysed_freerider(app)
+    r = app.post(f"/projects/{pid}/outbox", json={"member_id": me}, headers=auth)
+    assert r.status_code == 409
+    with app.app.state.store.db.connect() as con:
+        assert con.execute("SELECT count(*) FROM actions WHERE project_id=?", (pid,)).fetchone()[0] == 0
+
+
+def test_rejected_vote_keeps_the_manual_route_closed(app):
+    pid, auth, me, check = analysed_freerider(app)
+    for _ in range(2):
+        app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": False}, headers=auth)
+    assert app.post(f"/projects/{pid}/outbox", json={"member_id": me}, headers=auth).status_code == 409
+
+
+def test_confirmed_vote_and_manual_route_share_one_neutral_draft(app):
+    pid, auth, me, check = analysed_freerider(app)
+    app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
+    voted = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth).json()
+    manual = app.post(f"/projects/{pid}/outbox", json={"member_id": me}, headers=auth).json()
+    assert manual["id"] == voted["outbox_action_id"]          # no second draft
+    with app.app.state.store.db.connect() as con:
+        rows = con.execute("SELECT body, source_id FROM actions WHERE project_id=?", (pid,)).fetchall()
+    assert len(rows) == 1
+    body, tag = rows[0]["body"], rows[0]["source_id"]
+    assert "Git activity misses some kinds of work" in body    # neutral, evidence + question
+    assert "immediately" not in body and "Please prioritise" not in body
+    assert tag.endswith(f"peercheck:{check['id']}:{me}")
+
+
+def test_confirmation_for_one_member_does_not_unlock_another(app):
+    pid, auth, me, check = analysed_freerider(app)
+    for _ in range(2):
+        app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
+    other = next(m for m in ("m1", "m2", "m3") if m != me)
+    assert app.post(f"/projects/{pid}/outbox", json={"member_id": other}, headers=auth).status_code == 409
+
+
+# ---- Visibility: live members never see the nudge deliberation about themselves ----
+
+def test_live_member_does_not_see_nudge_check_about_themselves(app):
+    pid, auth, me, check = analysed_freerider(app)          # subject is `me` (m4)
+    subject_live = add_member_session(app, pid, me, mode="live")
+    teammate_live = add_member_session(app, pid, "m1", mode="live")
+    assert app.get(f"/projects/{pid}/checks", headers=subject_live).json()["checks"] == []
+    # Even with the id, the check behaves as if it does not exist (404, not 403).
+    r = app.post(f"/projects/{pid}/checks/{check['id']}/votes", json={"vote": True}, headers=subject_live)
+    assert r.status_code == 404
+    seen = app.get(f"/projects/{pid}/checks", headers=teammate_live).json()["checks"]
+    assert [c["id"] for c in seen] == [check["id"]] and seen[0]["about_you"] is False
+
+
+def test_sandbox_visitor_still_sees_it_labelled(app):
+    pid, auth, me, check = analysed_freerider(app)
+    assert check["about_you"] is True and check["can_vote"] is False
+
+
+def test_live_member_still_sees_their_own_work_claim(app):
+    pid, auth, me = sandbox(app)
+    nid = _note(app, pid, me, confirmed=True, shared=True)
+    app.post(f"/projects/{pid}/checks", json={"note_id": nid}, headers=auth)
+    subject_live = add_member_session(app, pid, me, mode="live")
+    claims = app.get(f"/projects/{pid}/checks", headers=subject_live).json()["checks"]
+    assert len(claims) == 1 and claims[0]["kind"] == "work_claim" and claims[0]["about_you"] is True

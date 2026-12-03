@@ -16,7 +16,6 @@ from datetime import datetime
 import pytz
 
 from src.gpa import config
-from src.gpa.agent.prompts import NUDGE_TEMPLATES
 from src.gpa.contracts import RequestContext
 from src.gpa.services.delivery import propose
 from src.gpa.storage.repository import ServiceError
@@ -64,18 +63,47 @@ def open_claim_check(store, ctx, note_id):
                                  {"note_id": note_id, "category": note["category"]})
 
 
+def checkin_text(share, fair_share):
+    """Neutral wording (same as C's manual check-in): evidence and a question, not a verdict."""
+    return (f"Your recorded Git share is {share * 100:.1f}% compared with an equal "
+            f"share of {fair_share * 100:.1f}%. Git activity misses some kinds of work. "
+            "Could you share any blockers or off-Git work and a next step?")
+
+
+def outbox_tag(check_id, member_id):
+    # C's format. delivery.propose() itself prefixes the project id, so the stored
+    # source_id is "<project_id>:peercheck:<check_id>:<member_id>".
+    return f"peercheck:{check_id}:{member_id}"
+
+
+def _draft(store, ctx, check):
+    facts = check["facts"]
+    body = checkin_text(facts["share_pct"] / 100, facts["fair_pct"] / 100)
+    # Server-built context: the peer vote is the trusted action that unlocks a draft,
+    # and the draft still waits in the outbox for the coordinator's approval.
+    system = RequestContext(project_id=ctx.project_id, member_id=ctx.member_id,
+                            session_hash=ctx.session_hash, role="coordinator", mode=ctx.mode)
+    return propose(store, system, check["subject_member_id"], body,
+                   source_id=outbox_tag(check["id"], check["subject_member_id"]))
+
+
+def draft_checkin(store, ctx, member_id):
+    """The ONLY way to draft a proactive check-in: requires a peer-confirmed nudge check.
+
+    Used by the coordinator's manual "prepare check-in" route as well, so the peer
+    vote is a real gate and cannot be skipped by calling the outbox directly."""
+    check = store.confirmed_nudge_check(ctx, member_id)
+    if not check:
+        raise ServiceError("Teammates have not confirmed a check-in for this member yet. "
+                           "Open the teammate check and collect the votes first.", 409)
+    return _draft(store, ctx, check)
+
+
 def vote(store, ctx, check_id, value, *, voter_member_id=None, simulated=False):
     view, decided = store.cast_vote(ctx, check_id, value, voter_member_id, simulated)
     result = {"check": _public(view), "decided": decided, "outbox_action_id": None}
     if decided == "confirmed" and view["kind"] == "nudge":
-        facts = view["facts"]
-        body = NUDGE_TEMPLATES[facts["tone"]].format(**facts)
-        # Server-built context: the vote itself is the trusted action, and the draft
-        # still waits in the outbox for the coordinator's approval.
-        system = RequestContext(project_id=ctx.project_id, member_id=ctx.member_id,
-                                session_hash=ctx.session_hash, role="coordinator", mode=ctx.mode)
-        action = propose(store, system, view["subject_member_id"], body, source_id=f"peer:{check_id}")
-        result["outbox_action_id"] = action["id"]
+        result["outbox_action_id"] = _draft(store, ctx, view)["id"]
     store.trace(ctx, {"skill": "peer-check", "mode": "deterministic", "steps": [{
         "tool": "cast_vote", "transport": "local",
         "output": {"check_id": check_id, "kind": view["kind"], "status": view["status"],

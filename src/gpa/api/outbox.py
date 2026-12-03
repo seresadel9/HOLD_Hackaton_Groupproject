@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Request
 from src.gpa.api.auth import scoped, coordinator
 from src.gpa.contracts import ActionInput, ApprovalInput, ActionEdit
-from src.gpa.services import delivery
+from src.gpa.services import delivery, peer_checks
 from src.gpa.storage.repository import ServiceError
 
 router = APIRouter()
@@ -21,11 +21,10 @@ def propose(project_id: str, body: ActionInput, request: Request):
     stat = next((s for s in snapshot.get("stats", []) if s["member_id"] == body.member_id), None)
     if not stat:
         raise ServiceError("Analyze this project before preparing a check-in.")
-    text = f"Your recorded Git share is {stat['share'] * 100:.1f}% compared with an equal " \
-           f"share of {stat['fair_share'] * 100:.1f}%. Git activity misses some kinds of work. " \
-           "Could you share any blockers or off-Git work and a next step?"
+    # Proactive check-ins are gated by a peer-confirmed teammate check (A, services/peer_checks.py):
+    # same neutral wording, same outbox tag, so this route returns the draft the vote created.
     # Proactive messages stay mocked; live channels currently support replies only.
-    return delivery.propose(store, ctx, body.member_id, text)
+    return peer_checks.draft_checkin(store, ctx, body.member_id)
 
 
 @router.patch("/projects/{project_id}/outbox/{action_id}")
