@@ -25,8 +25,11 @@ class BudgetedLLM:
         if remaining <= 0:
             raise ServiceError("Turn time limit reached.")
         payload = {"system": system, "messages": messages, "tools": tools or []}
-        # UTF-8 byte length is a deliberately conservative reservation, not a billing claim.
-        self.store.reserve_llm(self.ctx, len(json.dumps(payload, default=str).encode("utf-8")))
+        # Reserve an estimate of input tokens (~4 UTF-8 bytes per token, rounded up) plus the full output
+        # allowance (added by reserve_llm). One unit per byte overcounted ~4x and capped the whole deployment
+        # at ~26 AI turns a day. This is a budget guard, not a billing claim.
+        size = len(json.dumps(payload, default=str).encode("utf-8"))
+        self.store.reserve_llm(self.ctx, -(-size // 4))
         self.usage["calls"] += 1
         response = self.client.messages.create(
             model=config.ANTHROPIC_MODEL, max_tokens=config.LLM_OUTPUT_TOKENS,
@@ -141,7 +144,9 @@ def handle_message(store, ctx, message, llm_factory=None):
         mode = "llm"
         llm = (llm_factory(store, ctx, started + config.TURN_TIMEOUT_SECONDS)
                if llm_factory else BudgetedLLM(store, ctx, started + config.TURN_TIMEOUT_SECONDS))
-        prompt = AGENT_SYSTEM.format(skill=instructions(skill), status=json.dumps(status))
+        # Status and context were fetched above; giving them to the model saves a full LLM round trip.
+        prompt = AGENT_SYSTEM.format(skill=instructions(skill), status=json.dumps(status),
+                                     context=json.dumps(context))
         result = run_agent(prompt, message["text"], schemas, impls, llm=llm,
                            history=history, deadline=started + config.TURN_TIMEOUT_SECONDS)
         for entry in result.trace:
