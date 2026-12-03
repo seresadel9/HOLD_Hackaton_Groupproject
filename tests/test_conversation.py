@@ -172,3 +172,11 @@ def test_deferral_wording_that_contradicts_the_calculator_is_replaced(chat):
     assert reply["decision"]["decision"] == "grant"
     assert reply["mode"] == "fallback"
     assert reply["text"].startswith("Granted: 12 hours")
+
+
+def test_deferral_result_reports_updated_allowance(chat):
+    llm = ScriptedLLM(uses("negotiate_deferral", requested_hours=12, reason_category="none"),
+                      says("The calculator granted your 12-hour deferral."))
+    chat.send("Can I get a 12 hour extension?", llm)
+    tool_result = llm.calls[1]["messages"][-1]["content"][0]["content"]
+    assert '"deferrals_left_now": 1' in tool_result

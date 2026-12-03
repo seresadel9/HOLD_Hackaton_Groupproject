@@ -31,6 +31,19 @@ def is_recall_only(text):
     return bool(_RECALL.search(text)) and not NEW_INFO.search(text)
 
 
+def decision_next(decision):
+    """How the model must report a calculator decision (reference pattern: tools say what to do next)."""
+    outcome, hours = decision.get("decision"), decision.get("granted_hours")
+    if outcome == "grant":
+        return f"Say the calculator granted {hours} hours. Say the instructor's deadline is unchanged."
+    if outcome == "counter":
+        return (f"Say the calculator can offer {hours} hours instead (a counter-offer, not yet accepted). "
+                "Do not say granted. Say the instructor's deadline is unchanged.")
+    if outcome == "refuse":
+        return "Say the calculator cannot grant this request and give its reason in plain words. Do not say granted."
+    return "Ask the member for one clear duration between 1 and 168 hours."
+
+
 def tool_schema(name, description, model=None):
     schema = model.model_json_schema() if model else {"type": "object", "properties": {}, "additionalProperties": False}
     return {"name": name, "description": description, "input_schema": schema}
@@ -82,7 +95,20 @@ class ToolRegistry:
             lambda member: negotiate_deferral(Member.model_validate(member), expected,
                                               parsed.reason_category, deadline),
         )
-        return self.decision
+        # The stored decision stays pure; the model also gets a "next" line telling it how to report it.
+        # The status in the prompt predates this decision, so give the model the updated allowance.
+        left = self.status()["deferrals_left"]
+        return {**self.decision, "deferrals_left_now": left,
+                "next": decision_next(self.decision) + f" They now have {left} deferrals left."}
+
+    def context(self):
+        result = scoped_context(self.store, self.ctx)
+        own = [n for n in result["notes"] if n["member_id"] == self.ctx.member_id]
+        if is_recall_only(self.message["text"]):
+            result["next"] = ("Quote the member's most recent note, say whether it is private or shared, and ask "
+                              "whether they want a summary included in the report." if own else
+                              "There is no earlier note. Say so and ask what they would like remembered.")
+        return result
 
     def note(self, **kwargs):
         parsed = NoteInput.model_validate(kwargs)
@@ -95,13 +121,14 @@ class ToolRegistry:
         if nid not in self.note_ids:
             self.note_ids.append(nid)
         return {"note_id": nid, "status": "private_unconfirmed",
-                "instruction": "The owner must confirm and explicitly choose sharing in the Context panel."}
+                "next": "Tell the member the note is private and unconfirmed, and that they can confirm, "
+                        "edit or share it in the Context panel. Do not say it is shared."}
 
     def tools(self):
         base = [
             (tool_schema("get_my_status", "Get numeric status for the authenticated member."), self.status),
             (tool_schema("get_my_context", "Read only this member's private and confirmed shared context."),
-             lambda: scoped_context(self.store, self.ctx)),
+             self.context),
         ]
         if self.skill == "audit-repo":
             base.append((tool_schema("get_project_summary", "Read sanitized repository summary, not raw content."),

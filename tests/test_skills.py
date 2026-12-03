@@ -44,3 +44,24 @@ def test_skill_limits_available_tools(skill, only_tool):
 ])
 def test_recall_questions_detected(text, recall):
     assert is_recall_only(text) is recall
+
+
+@pytest.mark.parametrize("skill", ["audit-repo", "teammate-checkin", "negotiate-deferral"])
+def test_agent_prompt_builds_for_every_skill(skill):
+    from src.gpa.agent.prompts import AGENT_SYSTEM
+    prompt = AGENT_SYSTEM.format(skill=instructions(skill), status='{"share_pct": 1.8}')
+    assert instructions(skill) in prompt and '"share_pct": 1.8' in prompt
+    for section in ("<objective>", "<steps>", "<workflow>", "<messages>", "<judgment>"):
+        assert section in prompt
+
+
+@pytest.mark.parametrize("decision,must,must_not", [
+    ({"decision": "grant", "granted_hours": 12}, "granted 12 hours", None),
+    ({"decision": "counter", "granted_hours": 2}, "offer 2 hours", "Say the calculator granted"),
+    ({"decision": "refuse", "why": "not_enough_time"}, "cannot grant", "Say the calculator granted"),
+])
+def test_decision_next_tells_model_how_to_report(decision, must, must_not):
+    from src.gpa.agent.tool_registry import decision_next
+    hint = decision_next(decision)
+    assert must in hint
+    assert must_not is None or must_not not in hint
