@@ -46,8 +46,9 @@ def decision_next(decision):
 
 
 # The member's own words must accept; the model cannot accept an offer on their behalf.
-_ACCEPT = re.compile(r"\baccept\b|\bi'?ll take (?:it|that|the|those|them)\b|\btake (?:the|that|your) offer\b|"
-                     r"^\s*(?:yes|yep|yeah|ok(?:ay)?|sure|deal)\b", re.I)
+_EXPLICIT_ACCEPT = re.compile(r"\baccept\b|\bi'?ll take (?:it|that|the|those|them)\b|\btake (?:the|that|your) offer\b", re.I)
+_BARE_YES = re.compile(r"^\s*(?:yes|yep|yeah|ok(?:ay)?|sure|deal)\b", re.I)
+_ACCEPT = re.compile(_EXPLICIT_ACCEPT.pattern + r"|" + _BARE_YES.pattern, re.I)
 # Any negation or hesitation means "not accepted"; at worst the member is asked again.
 _DECLINE = re.compile(r"\b(no|not|never|decline|reject|refuse|maybe|think|later|wait|instead|but)\b|n't\b", re.I)
 
@@ -60,6 +61,18 @@ def accepts(text):
 def pending_offer(store, ctx):
     member = next(m for m in store.project(ctx)["data"]["members"] if m["id"] == ctx.member_id)
     return member.get("pending_offer")
+
+
+def accepts_offer(store, ctx, message, offer):
+    """Does this message accept this open offer? "I accept" always can; a bare "yes"/"ok" only when it
+    answers the counter-offer itself (a Yes button under a later, unrelated question must not accept it)."""
+    text = message["text"]
+    if not offer or not accepts(text):
+        return False
+    if _EXPLICIT_ACCEPT.search(text):
+        return True
+    earlier = [m for m in store.messages(ctx) if m["id"] != message["id"] and m["state"] == "done"]
+    return bool(earlier) and earlier[-1]["id"] == offer.get("message_id")
 
 
 def tool_schema(name, description, model=None):
@@ -122,13 +135,14 @@ class ToolRegistry:
 
     def accept(self, **_):
         """Accept the member's open counter-offer: re-run the calculator for those hours now."""
-        if not accepts(self.message["text"]):
-            return {"error": "Not accepted: the member's message does not accept an offer.",
-                    "next": "Ask whether they accept the counter-offer. Do not accept it for them."}
         offer = pending_offer(self.store, self.ctx)
         if not offer:
             return {"error": "There is no open counter-offer to accept.",
                     "next": "Say there is no open offer, and ask how many hours they want to request."}
+        if not accepts_offer(self.store, self.ctx, self.message, offer):
+            return {"error": "Not accepted: the member's message does not clearly accept the open offer.",
+                    "next": f"Ask whether they accept the {offer['hours']}-hour counter-offer (they can reply "
+                            "\"I accept\"). Do not accept it for them."}
         deadline = self.deadline()
         self.decision = self.store.record_decision(
             self.ctx, self.message["id"],
