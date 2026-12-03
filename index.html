@@ -345,6 +345,7 @@ document.querySelectorAll('.nav-tab').forEach(t => {
     t.classList.add('active');
     document.getElementById('tab-' + t.dataset.tab).classList.add('active');
     if (t.dataset.tab === 'approvals') loadOutbox();
+    if (t.dataset.tab === 'nudge') refreshNudgeSide();
   });
 });
 
@@ -680,6 +681,14 @@ function renderNudge(d) {
     currentChatMember = startMember.member_id;
     initChat(startMember);
   }
+  // Analysis may already have opened a teammate check: show it without waiting for a chat turn.
+  refreshNudgeSide();
+}
+
+function refreshNudgeSide() {
+  refreshChecks();
+  refreshNudgeOutbox();
+  refreshNotes();
 }
 
 function switchChatMember(memberId, firstName, btn) {
@@ -798,6 +807,11 @@ function renderWhyCol(dec, userMsg) {
 }
 
 // Outbox / approvals
+function memberName(id) {
+  const m = (analysisData?.stats || []).find(x => x.member_id === id);
+  return m ? m.name : id;
+}
+
 async function loadOutbox() {
   if (!projectId) return;
   try {
@@ -810,7 +824,7 @@ async function loadOutbox() {
     el.innerHTML = actions.map(a => `
       <div class="outbox-action" id="action-${a.id}">
         <div class="outbox-action-meta">
-          To: <strong>${esc(a.recipient || a.member_id || '—')}</strong> ·
+          To: <strong>${esc(memberName(a.member_id) || a.recipient || '—')}</strong> ·
           Channel: ${esc(a.channel || 'mock')} ·
           Status: <span class="${a.status === 'approved' ? 'status-sent' : 'status-locked'}">${esc(a.status)}</span>
         </div>
@@ -890,16 +904,18 @@ async function requestTeammateCheck(noteId) {
 
 async function voteOnCheck(checkId, vote) {
   try {
-    await apiFetch('POST', `/projects/${projectId}/checks/${checkId}/votes`, { vote });
-    refreshChecks();
+    const r = await apiFetch('POST', `/projects/${projectId}/checks/${checkId}/votes`, { vote });
+    if (r.outbox_action_id) toast('Teammates agreed: a check-in draft is waiting in Approvals.');
+    refreshNudgeSide();
   } catch(e) { toast(e.message); }
 }
 
 async function simulateVote(checkId) {
   try {
-    await apiFetch('POST', `/projects/${projectId}/checks/${checkId}/simulate`, { vote: true });
-    toast('Simulated yes vote.');
-    refreshChecks();
+    const r = await apiFetch('POST', `/projects/${projectId}/checks/${checkId}/simulate`, { vote: true });
+    toast(r.outbox_action_id ? 'Teammates agreed: a check-in draft is waiting in Approvals.'
+                             : 'Simulated yes vote.');
+    refreshNudgeSide();
   } catch(e) { toast(e.message); }
 }
 
@@ -949,7 +965,7 @@ async function refreshNudgeOutbox() {
     }
     el.innerHTML = actions.map(a => `
       <div class="outbox-row">
-        <span>To ${esc(a.recipient || a.member_id || '—')}</span>
+        <span>To ${esc(memberName(a.member_id) || a.recipient || '—')}</span>
         <span class="${a.status === 'approved' ? 'status-sent' : 'status-locked'}">${esc(a.status)}</span>
       </div>
     `).join('');
