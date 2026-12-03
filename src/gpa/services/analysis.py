@@ -1,0 +1,169 @@
+"""Repository content stops here: only numeric summaries enter the agent."""
+import json
+import re
+import time
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import httpx
+
+from src.gpa import config
+from src.gpa.models import Commit, FileChange, Member, Project, RepoActivity, Review
+from src.gpa.storage.repository import ServiceError
+from src.gpa.tools.deadline import check_deadline
+from src.gpa.tools.identities import merge_identities
+from src.gpa.tools.nudges import nudge_decision
+from src.gpa.tools.scoring import score_commits
+from src.gpa.tools.shares import compute_shares
+
+FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "repos"
+REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+def fixture_names():
+    return sorted(p.stem for p in FIXTURES.glob("*.json"))
+
+
+def fixture_activity(name):
+    if name not in fixture_names():
+        raise ServiceError("Unknown fixture.")
+    return RepoActivity.model_validate_json((FIXTURES / f"{name}.json").read_text())
+
+
+def public_activity(repo):
+    if not REPO_PATTERN.fullmatch(repo) or any(p in (".", "..") for p in repo.split("/")):
+        raise ServiceError("Use a public GitHub repository in owner/name format.")
+    started = time.monotonic()
+    base = f"https://api.github.com/repos/{repo}"
+    # No private-repository credentials are used by the public evaluator route.
+    with httpx.Client(timeout=config.PROVIDER_TIMEOUT_SECONDS, follow_redirects=False,
+                      headers={"Accept": "application/vnd.github+json"}) as client:
+        def get(path, params=None):
+            if time.monotonic() - started > config.TURN_TIMEOUT_SECONDS / 2:
+                raise ServiceError("GitHub analysis timed out. Try a smaller repository.", 504)
+            with client.stream("GET", base + path, params=params) as response:
+                if response.status_code != 200:
+                    raise ServiceError("GitHub unavailable, rate limited, or repository not public.", 502)
+                chunks, total = [], 0
+                for chunk in response.iter_bytes():
+                    total += len(chunk)
+                    if total > config.GITHUB_BODY_LIMIT:
+                        raise ServiceError("Repository response exceeds the demo size limit.", 413)
+                    chunks.append(chunk)
+                return json.loads(b"".join(chunks))
+
+        try:
+            metadata = get("")
+            if metadata.get("private"):
+                raise ServiceError("Only public repositories are supported.")
+            batch = get("/commits", {"per_page": config.LIVE_COMMIT_LIMIT})
+            commits, reviews = [], []
+            incomplete = len(batch) == config.LIVE_COMMIT_LIMIT
+            for item in batch:
+                detail = get("/commits/" + item["sha"])
+                author = item["commit"]["author"]
+                files = detail.get("files", [])
+                incomplete |= len(files) >= 300 or any("patch" not in f for f in files)
+                commits.append(Commit(
+                    sha=item["sha"], author_email=author.get("email", ""),
+                    author_login=(item.get("author") or {}).get("login"),
+                    authored_at=datetime.fromisoformat(author["date"].replace("Z", "+00:00")),
+                    message="", parents=len(item.get("parents", [])),
+                    files=[FileChange(path=f["filename"], additions=f.get("additions", 0),
+                                      deletions=f.get("deletions", 0), patch=f.get("patch")) for f in files],
+                ))
+            # Reviews are bounded too; the UI labels this as a sample, not a full audit.
+            prs = get("/pulls", {"state": "all", "per_page": config.LIVE_REVIEW_PR_LIMIT})
+            for pr in prs:
+                for rev in get(f"/pulls/{pr['number']}/reviews", {"per_page": 30}):
+                    if rev.get("submitted_at"):
+                        reviews.append(Review(reviewer_login=(rev.get("user") or {}).get("login"),
+                                              submitted_at=datetime.fromisoformat(
+                                                  rev["submitted_at"].replace("Z", "+00:00"))))
+            return RepoActivity(repo=repo, commits=commits, reviews=reviews, truncated=incomplete)
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            raise ServiceError("GitHub returned an unavailable or invalid response.", 502) from exc
+
+
+def members_for(activity):
+    groups = {}
+    for c in activity.commits:
+        if "[bot]" in (c.author_login or "") or "dependabot" in c.author_email.lower():
+            continue
+        key = c.author_login or c.author_email
+        if key not in groups and len(groups) >= config.PROJECT_MEMBER_LIMIT:
+            continue
+        entry = groups.setdefault(key, {"login": c.author_login, "emails": set()})
+        entry["emails"].add(c.author_email)
+    if not groups:
+        return [Member(id="m1", name="Coordinator", opted_in=True)]
+    return [Member(id=f"m{i+1}", name=(v["login"] or f"Contributor {i+1}")[:80],
+                   github_login=v["login"], emails=sorted(v["emails"]), opted_in=True)
+            for i, (_, v) in enumerate(sorted(groups.items()))]
+
+
+def initial_project():
+    activity = fixture_activity(config.SANDBOX_FIXTURE_DEFAULT)
+    members = members_for(activity)
+    now = datetime.now(timezone.utc)
+    return Project(name="My FairShare sandbox", start=now - timedelta(days=14),
+                   deadline=now + timedelta(hours=72), members=members).model_dump(mode="json")
+
+
+def analyze(store, ctx, request):
+    store.begin_analysis(ctx)
+    try:
+        activity = public_activity(request.repo) if request.repo else fixture_activity(request.fixture)
+        old = store.project(ctx)
+        members = members_for(activity)
+        # Keep the principal and counters stable even if a scenario has fewer authors.
+        old_counts = {m["id"]: m.get("deferrals_used", 0) for m in old["data"]["members"]}
+        if ctx.member_id not in {m.id for m in members}:
+            members.append(Member(id=ctx.member_id, name="Coordinator", opted_in=True))
+        for m in members:
+            m.deferrals_used = old_counts.get(m.id, 0)
+        now = datetime.now(timezone.utc)
+        if not request.repo and activity.commits:
+            latest = max(c.authored_at for c in activity.commits)
+            shift = now - latest - timedelta(hours=2)
+            activity = activity.model_copy(deep=True)
+            for commit in activity.commits:
+                commit.authored_at += shift
+            for review in activity.reviews:
+                review.submitted_at += shift
+        project = Project(name=request.repo or f"Demo: {request.fixture}",
+                          start=now - timedelta(days=14),
+                          deadline=now + timedelta(hours=request.hours_left), members=members)
+        mapping = merge_identities([(c.author_email, c.author_login) for c in activity.commits], members)
+        scores = score_commits(activity, mapping)
+        stats = compute_shares(scores, activity, members, now)
+        deadline = check_deadline(project, stats, now)
+        counts = Counter(s.member_id for s in scores)
+        snapshot = {
+            "analyzed_at": now.isoformat(), "source": "github_sample" if request.repo else "synthetic",
+            "total_commits": len(scores), "truncated": activity.truncated,
+            "unassigned_count": len(mapping["unassigned"]),
+            "noise": dict(Counter(flag for s in scores for flag in s.flags)),
+            "stats": [{**s.model_dump(), "commits": counts[s.member_id]} for s in stats],
+            "scores": [s.model_dump() for s in scores],
+            "deadline": deadline,
+            "nudges": {s.member_id: nudge_decision(next(m for m in members if m.id == s.member_id),
+                                                s, deadline, [], now) for s in stats},
+            "limitations": "Git activity is not total effort. Public repositories use a bounded recent sample. "
+                          "Author matching and equal shares should be reviewed by the coordinator.",
+        }
+        store.finish_analysis(ctx, project.model_dump(mode="json"), snapshot)
+        store.trace(ctx, {"skill": "audit-repo", "mode": "deterministic", "steps": [
+            {"tool": "fetch_repo_activity", "transport": "local",
+             "output": {"commits": len(scores), "truncated": activity.truncated}},
+            {"tool": "merge_identities", "transport": "local",
+             "output": {"assigned": len(mapping["mapping"]), "unassigned_count": len(mapping["unassigned"])}},
+            {"tool": "score_commits", "transport": "local", "output": snapshot["noise"]},
+            {"tool": "compute_shares", "transport": "local", "output": snapshot["stats"]},
+            {"tool": "check_deadline", "transport": "local", "output": deadline},
+        ]})
+        return snapshot
+    except BaseException:
+        store.finish_analysis(ctx)
+        raise

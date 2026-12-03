@@ -1,19 +1,20 @@
 # Eval Results
-Generated: 2026-12-03 13:27
+Generated: 2026-12-03 15:08
+Development regression cases, not held-out agent performance. N/A means expected shares were not supplied; it does not mean zero error.
 
 ## 12.1 Contribution Accuracy
 | Fixture | Status | MAE % | Notes |
 |---------|--------|-------|-------|
 | even_4 | ✅ PASS | 0.0 | — |
-| freerider | ✅ PASS | 0.0 | — |
-| late_surge | ✅ PASS | 0.0 | — |
-| reformat_bomb | ✅ PASS | 0.0 | — |
-| lockfile_dump | ✅ PASS | 0.0 | — |
-| comment_padding | ✅ PASS | 0.0 | — |
-| duplicate_padding | ✅ PASS | 0.0 | — |
-| email_split | ✅ PASS | 0.0 | — |
+| freerider | ✅ PASS | N/A | — |
+| late_surge | ✅ PASS | N/A | — |
+| reformat_bomb | ✅ PASS | N/A | — |
+| lockfile_dump | ✅ PASS | N/A | — |
+| comment_padding | ✅ PASS | N/A | — |
+| duplicate_padding | ✅ PASS | N/A | — |
+| email_split | ✅ PASS | N/A | — |
 | bot_and_merge | ✅ PASS | 0.0 | — |
-| two_person | ✅ PASS | 0.0 | — |
+| two_person | ✅ PASS | N/A | — |
 
 **Pass rate: 10/10**
 

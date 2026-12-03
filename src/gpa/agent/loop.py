@@ -1,5 +1,6 @@
 from __future__ import annotations
 import json
+import time
 from dataclasses import dataclass, field
 from src.gpa import config
 from src.gpa.agent.llm import LLMClient, BudgetExceeded
@@ -33,19 +34,21 @@ def run_agent(
     tool_impls: dict,
     llm: LLMClient | None = None,
     max_steps: int = config.MAX_AGENT_STEPS,
+    history: list[dict] | None = None,
+    deadline: float | None = None,
 ) -> AgentResult:
     if llm is None:
         llm = LLMClient()
 
-    if isinstance(user_content, str):
-        messages = [{"role": "user", "content": user_content}]
-    else:
-        messages = [{"role": "user", "content": user_content}]
+    messages = list(history or []) + [{"role": "user", "content": user_content}]
 
     trace: list[dict] = []
+    tool_calls = 0
 
     try:
         for step in range(max_steps):
+            if deadline is not None and time.monotonic() >= deadline:
+                return AgentResult(text="Turn time limit reached.", trace=trace, error="timeout")
             resp = llm.create(system=system, tools=tools, messages=messages)
             messages.append({"role": "assistant", "content": resp.content})
 
@@ -56,6 +59,11 @@ def run_agent(
             for block in resp.content:
                 if block.type != "tool_use":
                     continue
+                tool_calls += 1
+                if tool_calls > config.MAX_AGENT_STEPS or (
+                    deadline is not None and time.monotonic() >= deadline
+                ):
+                    return AgentResult(text="Tool budget reached.", trace=trace, error="tool_limit")
                 tool_name = block.name
                 tool_input = block.input
 
