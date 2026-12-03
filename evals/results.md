@@ -1,20 +1,20 @@
 # Eval Results
-Generated: 2026-12-03 15:08
-Development regression cases, not held-out agent performance. N/A means expected shares were not supplied; it does not mean zero error.
+Generated: 2026-12-03 18:28
+Development regression cases, not held-out agent performance. MAE is N/A where a fixture has no expected shares: that means not measured, not zero error.
 
 ## 12.1 Contribution Accuracy
-| Fixture | Status | MAE % | Notes |
-|---------|--------|-------|-------|
-| even_4 | ✅ PASS | 0.0 | — |
-| freerider | ✅ PASS | N/A | — |
-| late_surge | ✅ PASS | N/A | — |
-| reformat_bomb | ✅ PASS | N/A | — |
-| lockfile_dump | ✅ PASS | N/A | — |
-| comment_padding | ✅ PASS | N/A | — |
-| duplicate_padding | ✅ PASS | N/A | — |
-| email_split | ✅ PASS | N/A | — |
-| bot_and_merge | ✅ PASS | 0.0 | — |
-| two_person | ✅ PASS | N/A | — |
+| Fixture | Status | MAE % | What is checked | Errors |
+|---------|--------|-------|-----------------|--------|
+| even_4 | ✅ PASS | 0.0 | shares of 4 members within 10 pts | — |
+| freerider | ✅ PASS | N/A | m4 flagged_low=True | — |
+| late_surge | ✅ PASS | N/A | m2 late_surge=True | — |
+| reformat_bomb | ✅ PASS | N/A | reformat-only author scores ~0 | — |
+| lockfile_dump | ✅ PASS | N/A | commit flag lockfile | — |
+| comment_padding | ✅ PASS | N/A | commit flag comment_heavy | — |
+| duplicate_padding | ✅ PASS | N/A | commit flag duplicate_lines | — |
+| email_split | ✅ PASS | N/A | unassigned identities = 0 | — |
+| bot_and_merge | ✅ PASS | 0.0 | shares of 2 members within 10 pts; commit flag bot; commit flag merge | — |
+| two_person | ✅ PASS | N/A | m1 share > m2 | — |
 
 **Pass rate: 10/10**
 

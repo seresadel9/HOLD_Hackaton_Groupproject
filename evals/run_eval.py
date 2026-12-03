@@ -102,6 +102,7 @@ FIXTURE_SPECS = {
         ],
         "expected_gold": {},
         "expected_member_flags": {},
+        "expected_unassigned": 0,
         "note": "Alice two emails merged correctly",
     },
     "bot_and_merge": {
@@ -121,7 +122,8 @@ FIXTURE_SPECS = {
         ],
         "expected_gold": {},
         "expected_member_flags": {},
-        "note": "2-member 70/30 split, alice higher",
+        "expected_higher": ["m1", "m2"],
+        "note": "2-member uneven split, alice higher",
     },
 }
 
@@ -164,8 +166,17 @@ def run_fixture_eval(name: str, spec: dict) -> dict:
         if err > 10:
             errors.append(f"{mid}: share={actual.share*100:.1f}% expected~{expected_pct}% (err={err:.1f})")
 
-    if n_gold:
-        mean_abs_error /= n_gold
+    # No gold shares means "not measured", never "zero error".
+    mean_abs_error = round(mean_abs_error / n_gold, 2) if n_gold else None
+    checked = ([f"shares of {n_gold} members within 10 pts"] if n_gold else [])
+    checked += [f"{mid} {k}={v}" for mid, c in spec.get("expected_member_flags", {}).items() for k, v in c.items()]
+    checked += [f"commit flag {f}" for f in spec.get("expected_commit_flags", [])]
+    if "expected_unassigned" in spec:
+        checked.append(f"unassigned identities = {spec['expected_unassigned']}")
+    if spec.get("expected_higher"):
+        checked.append(f"{spec['expected_higher'][0]} share > {spec['expected_higher'][1]}")
+    if spec.get("expected_carol_low_or_zero"):
+        checked.append("reformat-only author scores ~0")
 
     # Check member-level flags (MemberStats.flags and flagged_low)
     for mid, checks in spec.get("expected_member_flags", {}).items():
@@ -186,6 +197,13 @@ def run_fixture_eval(name: str, spec: dict) -> dict:
         if commit_flag not in flag_counts:
             errors.append(f"expected commit flag '{commit_flag}' but not found (got: {list(flag_counts.keys())})")
 
+    if "expected_unassigned" in spec and len(mapping["unassigned"]) != spec["expected_unassigned"]:
+        errors.append(f"unassigned identities={len(mapping['unassigned'])}, expected {spec['expected_unassigned']}")
+    if spec.get("expected_higher"):
+        hi, lo = (id_to_stats.get(m) for m in spec["expected_higher"])
+        if not (hi and lo and hi.share > lo.share):
+            errors.append(f"expected {spec['expected_higher'][0]} share above {spec['expected_higher'][1]}")
+
     # Check carol reformat scores near zero
     if spec.get("expected_carol_low_or_zero"):
         carol = id_to_stats.get("m3")
@@ -197,7 +215,8 @@ def run_fixture_eval(name: str, spec: dict) -> dict:
         "name": name,
         "status": status,
         "errors": errors,
-        "mean_abs_error": round(mean_abs_error, 2),
+        "mean_abs_error": mean_abs_error,
+        "checked": checked,
         "flag_counts": flag_counts,
         "note": spec.get("note", ""),
     }
@@ -232,8 +251,9 @@ def run_negotiation_eval() -> dict:
         for reason in ["exam", "illness", "other_course", "family"]:
             r2 = negotiate_deferral(m, case["requested_hours"], reason, info)
             if r2["decision"] != result["decision"]:
+                if results[-1]["ok"]:
+                    passed -= 1
                 results[-1]["ok"] = False
-                passed -= 1
                 results[-1]["note"] += f" [reason_category changed decision for {reason}]"
                 break
 
@@ -242,16 +262,20 @@ def run_negotiation_eval() -> dict:
 
 def write_results(fixture_results: list[dict], neg_results: dict):
     out_path = Path(__file__).parent / "results.md"
-    lines = ["# Eval Results\n", f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}\n"]
+    lines = ["# Eval Results\n", f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}\n",
+             "Development regression cases, not held-out agent performance. "
+             "MAE is N/A where a fixture has no expected shares: that means not measured, not zero error.\n"]
 
     lines.append("\n## 12.1 Contribution Accuracy\n")
-    lines.append("| Fixture | Status | MAE % | Notes |\n")
-    lines.append("|---------|--------|-------|-------|\n")
+    lines.append("| Fixture | Status | MAE % | What is checked | Errors |\n")
+    lines.append("|---------|--------|-------|-----------------|--------|\n")
     n_pass = sum(1 for r in fixture_results if r["status"] == "PASS")
     for r in fixture_results:
         icon = "✅" if r["status"] == "PASS" else ("⏭" if r["status"] == "SKIP" else "❌")
         errs = "; ".join(r.get("errors", []))[:70] or "—"
-        lines.append(f"| {r['name']} | {icon} {r['status']} | {r.get('mean_abs_error', '—')} | {errs} |\n")
+        mae = r.get("mean_abs_error")
+        checked = "; ".join(r.get("checked", [])) or "runs without error"
+        lines.append(f"| {r['name']} | {icon} {r['status']} | {'N/A' if mae is None else mae} | {checked} | {errs} |\n")
     lines.append(f"\n**Pass rate: {n_pass}/{len(fixture_results)}**\n")
 
     lines.append("\n## 12.2 Negotiation Correctness\n")
