@@ -190,7 +190,8 @@ Safety gate tests and held-out cases come **first**. Real WhatsApp/email is **se
 - [x] Kathryn's review: DB and log.txt untracked (`.git/info/exclude`: `data/`, `log.txt`, `heldout_cases.json`); `send_test_email.py` already used `TEST_EMAIL_TO` (her false alarm).
 - [x] Personal Gmail removed from this file (round-trip note); `git grep yuyanmi` is empty.
 - [x] Fresh branch `Mia-clean` = one squashed commit on top of main (no DB/log history); 233 passed, 20 skipped.
-- [ ] Confirm the remote `Mia` branch is deleted (`git push origin --delete Mia`) and PR `Mia-clean → main` is merged.
+- [x] Remote `Mia` branch deleted (6:22, `git ls-remote` empty).
+- [ ] Merge PR `Mia-clean → main` on GitHub.
 - [x] Team names: A = Reina, B = Kathryn, C = Mia, D = Adel. Team messages kept in `log.txt` (local only).
 
 **Phase 4 log (6:00–6:15, held-out runs):**
@@ -207,8 +208,8 @@ Safety gate tests and held-out cases come **first**. Real WhatsApp/email is **se
 **Phase 5 log (handoff):**
 - [x] `evals/red_team_report.md` template is ready for Friday (A = wrong output, B = injection, C = approval/privacy, D = cost/UX).
 - [ ] 5-line handoff to Adel: drafted 6:15 (eval 13/15 + H2/H3; findings 1–3 fixed; approval flow; email works; limitations + safe-testing boundaries). Tick when sent.
-- [ ] After the summary exists: move/commit the held-out cases (`git add -f evals/heldout_cases.json heldout_cases.json`).
-- [ ] Fill in the 8 pm status line below; commit + push.
+- [x] Held-out cases + results committed (6:22): `heldout_cases.json`, `evals/heldout_cases.json`, `evals/agent_results.md`, `evals/agent_results_run1_nollm.json`, `evals/agent_results_llm.json`, `evals/write_results.py`.
+- [x] Status line filled in below; committed + pushed (`3317d34`, 6:22).
 
 ### Phase 1 · 4:00–4:45 · Freeze held-out eval cases with D (45 min)
 Goal: about 10 cases that A/B have **not seen**, frozen before they tune anything.
