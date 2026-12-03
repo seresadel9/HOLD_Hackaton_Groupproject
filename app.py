@@ -29,7 +29,7 @@ from src.gpa.tools.scoring import score_commits
 from src.gpa.tools.shares import compute_shares
 from src.gpa.tools.deadline import check_deadline
 from src.gpa.tools.nudges import nudge_decision
-from src.gpa.tools.negotiation import negotiate_deferral
+from src.gpa.tools.negotiation import negotiate_deferral, record_deferral
 from src.gpa.tools.report import generate_report
 from src.gpa.agent import loop as agent_loop
 from src.gpa.agent.llm import LLMClient, BudgetExceeded, get_session_calls
@@ -790,8 +790,7 @@ with tab_nudge:
 
                 def _negotiate(requested_hours: float, reason_category: str = "none", **_):
                     result = negotiate_deferral(member, float(requested_hours), reason_category, deadline_info)
-                    if result.get("decision") in ("grant", "counter"):
-                        member.deferrals_used += 1
+                    record_deferral(member, result)
                     _last_deferral.clear()
                     _last_deferral.append(result)
                     return result
@@ -824,6 +823,7 @@ with tab_nudge:
                         req_hours = int(nums[0]) if nums else 12
                         req_hours = min(max(req_hours, 1), 168)
                         deferral_result = negotiate_deferral(member, req_hours, "none", deadline_info)
+                        record_deferral(member, deferral_result)
                         d, granted = deferral_result["decision"], deferral_result.get("granted_hours", 0)
                         if d == "grant":
                             reply_text = f"Your request for {granted} hours has been granted. Please use this time wisely!"

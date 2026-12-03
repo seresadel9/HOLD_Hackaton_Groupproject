@@ -3,7 +3,7 @@ import math
 from pathlib import Path
 import pytest
 from src.gpa.models import Member
-from src.gpa.tools.negotiation import negotiate_deferral
+from src.gpa.tools.negotiation import negotiate_deferral, record_deferral
 from src.gpa import config
 
 USABLE_RATE = config.WORKING_HOURS_PER_DAY / 24
@@ -78,3 +78,25 @@ def test_negotiation_cases_json():
         if case["expected_granted"] is not None:
             assert result.get("granted_hours") == case["expected_granted"], \
                 f"Case {case['id']}: expected granted_hours={case['expected_granted']}, got {result.get('granted_hours')}"
+
+
+def test_record_deferral_counts_grant_and_counter_only():
+    m = _member(0)
+    record_deferral(m, {"decision": "grant", "granted_hours": 12})
+    record_deferral(m, {"decision": "counter", "granted_hours": 2})
+    record_deferral(m, {"decision": "refuse", "why": "not_enough_time"})
+    record_deferral(m, {"decision": "invalid", "reason": "out_of_range"})
+    assert m.deferrals_used == 2
+
+
+def test_limit_enforced_after_repeated_requests():
+    # Ask over and over: after MAX_DEFERRALS grants, the next request is refused.
+    m = _member(0)
+    info = _deadline_info(48, 2)
+    for _ in range(config.MAX_DEFERRALS):
+        r = negotiate_deferral(m, 1, "none", info)
+        assert r["decision"] == "grant"
+        record_deferral(m, r)
+    r = negotiate_deferral(m, 1, "none", info)
+    assert r["decision"] == "refuse"
+    assert r["why"] == "deferral_limit"

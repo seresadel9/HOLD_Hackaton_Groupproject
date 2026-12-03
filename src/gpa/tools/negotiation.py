@@ -50,3 +50,11 @@ def negotiate_deferral(
         result["why"] = "not_enough_time"
 
     return result
+
+
+def record_deferral(member: Member, result: dict) -> None:
+    """Count a deferral against the member's limit. Only grants and counter-offers
+    use one up; refusals and invalid requests are free. Call this once per
+    negotiate_deferral result, from every code path that negotiates."""
+    if result.get("decision") in ("grant", "counter"):
+        member.deferrals_used += 1
