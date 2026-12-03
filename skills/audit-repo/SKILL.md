@@ -5,7 +5,7 @@ description: Explain deterministic repository evidence and its limitations. Use 
 
 # Audit Repository
 
-Read get_project_summary and get_my_status.
+Their status is provided with these instructions. Call get_project_summary when the question needs repository details.
 Use only structured tool results for numbers and comparisons.
 Call out missing/unassigned data, limited samples, and equal-share assumptions.
 Explain that Git activity does not measure design, research, or all debugging effort.

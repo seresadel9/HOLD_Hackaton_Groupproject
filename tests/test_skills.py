@@ -57,7 +57,7 @@ def test_recall_questions_detected(text, recall):
 @pytest.mark.parametrize("skill", ["audit-repo", "teammate-checkin", "negotiate-deferral"])
 def test_agent_prompt_builds_for_every_skill(skill):
     from src.gpa.agent.prompts import AGENT_SYSTEM
-    prompt = AGENT_SYSTEM.format(skill=instructions(skill), status='{"share_pct": 1.8}')
+    prompt = AGENT_SYSTEM.format(skill=instructions(skill), status='{"share_pct": 1.8}', context='{"notes": []}')
     assert instructions(skill) in prompt and '"share_pct": 1.8' in prompt
     for section in ("<objective>", "<steps>", "<workflow>", "<messages>", "<judgment>"):
         assert section in prompt

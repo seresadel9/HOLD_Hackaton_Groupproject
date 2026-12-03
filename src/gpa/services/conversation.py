@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import time
 
@@ -7,7 +8,7 @@ from src.gpa.agent.llm import llm_configured, parley_client
 from src.gpa.agent.loop import run_agent
 from src.gpa.agent.prompts import AGENT_SYSTEM
 from src.gpa.agent.skills import choose_skill, instructions
-from src.gpa.agent.validators import decision_problem, wording_problem  # noqa: F401 (re-exported)
+from src.gpa.agent.validators import decision_problem, normalize_text, wording_problem  # noqa: F401 (re-exported)
 from src.gpa.agent.tool_registry import NEW_INFO, ToolRegistry, accepts_offer, pending_offer, is_recall_only, requested_duration
 from src.gpa.contracts import AgentReply
 from src.gpa.services.context import conversation_history
@@ -25,17 +26,27 @@ class BudgetedLLM:
         if remaining <= 0:
             raise ServiceError("Turn time limit reached.")
         payload = {"system": system, "messages": messages, "tools": tools or []}
-        # UTF-8 byte length is a deliberately conservative reservation, not a billing claim.
-        self.store.reserve_llm(self.ctx, len(json.dumps(payload, default=str).encode("utf-8")))
+        # Reserve an estimate of input tokens (~4 UTF-8 bytes per token, rounded up) plus the full output
+        # allowance (added by reserve_llm). One unit per byte overcounted ~4x and capped the whole deployment
+        # at ~26 AI turns a day. This is a budget guard, not a billing claim.
+        size = len(json.dumps(payload, default=str).encode("utf-8"))
+        self.store.reserve_llm(self.ctx, -(-size // 4))
         self.usage["calls"] += 1
+        # Current models reject temperature; effort is the supported control (unset = model default).
+        effort = os.environ.get("LLM_EFFORT", "").strip()
         response = self.client.messages.create(
             model=config.ANTHROPIC_MODEL, max_tokens=config.LLM_OUTPUT_TOKENS,
             timeout=min(remaining, config.PROVIDER_TIMEOUT_SECONDS),
             system=system, messages=messages, tools=tools or [],
+            **({"output_config": {"effort": effort}} if effort in {"low", "medium", "high"} else {}),
         )
         self.usage["input_tokens"] += response.usage.input_tokens
         self.usage["output_tokens"] += response.usage.output_tokens
         return response
+
+
+DEADLINE_UNCHANGED = re.compile(r"\bproject deadline\b|\bdeadline (?:has not|hasn't|did not|didn't|does not|doesn't|will not|won't) "
+                                r"(?:change|move)|\bdeadline (?:is|stays|remains) (?:the same|unchanged)", re.I)
 
 
 def decision_text(decision):
@@ -115,6 +126,9 @@ def fallback_text(skill, text, status, context, ctx, call):
 
 def handle_message(store, ctx, message, llm_factory=None):
     started = time.monotonic()
+    # Route, parse and answer on a normalized view of the text, so look-alike or invisible characters
+    # cannot dodge routing ("еxtension"), acceptance or recall checks. The stored message is unchanged.
+    message = {**message, "text": normalize_text(message["text"])}
     skill = choose_skill(message["text"])
     offer = pending_offer(store, ctx)
     # "Yes" right after a counter-offer is an answer to that offer, whatever its wording.
@@ -138,7 +152,9 @@ def handle_message(store, ctx, message, llm_factory=None):
         mode = "llm"
         llm = (llm_factory(store, ctx, started + config.TURN_TIMEOUT_SECONDS)
                if llm_factory else BudgetedLLM(store, ctx, started + config.TURN_TIMEOUT_SECONDS))
-        prompt = AGENT_SYSTEM.format(skill=instructions(skill), status=json.dumps(status))
+        # Status and context were fetched above; giving them to the model saves a full LLM round trip.
+        prompt = AGENT_SYSTEM.format(skill=instructions(skill), status=json.dumps(status),
+                                     context=json.dumps(context))
         result = run_agent(prompt, message["text"], schemas, impls, llm=llm,
                            history=history, deadline=started + config.TURN_TIMEOUT_SECONDS)
         for entry in result.trace:
@@ -175,6 +191,9 @@ def handle_message(store, ctx, message, llm_factory=None):
                     rejected, mode = problem, "fallback"
                     warning = "LLM wording did not match the calculator's decision; using the tool-backed template."
                 text = decision_text(registry.decision)
+            elif registry.decision.get("decision") in ("grant", "counter") and not DEADLINE_UNCHANGED.search(text):
+                # Never leave a member thinking the real deadline moved: state it even if the model didn't.
+                text = text.rstrip() + " The project deadline has not changed."
         elif hours is None:
             text = "How many extra hours or days are you requesting? Please specify one duration, such as 12 hours."
         else:

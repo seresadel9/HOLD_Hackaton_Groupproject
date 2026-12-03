@@ -44,6 +44,42 @@ def validate_decision_text(text: str, decision: str, granted_hours: int | None =
 # Anything blocked falls back to a tool-backed template, so false positives cost wording, not safety.
 
 import json as _json
+import unicodedata as _ud
+
+# ---- normalization: checks run on what a reader would SEE, not on the raw code points --------
+# Look-alike letters ("shаred" with a Cyrillic a), invisible characters (zero-width spaces, soft
+# hyphens), accents and spaced-out letters ("s h a r e d") would otherwise slip past every regex.
+_CONFUSABLES = str.maketrans({
+    # Cyrillic
+    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s",
+    "ԁ": "d", "ӏ": "l", "һ": "h", "ԛ": "q", "ԝ": "w", "к": "k", "м": "m", "ё": "e", "ї": "i",
+    "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O", "Р": "P", "С": "C", "Т": "T",
+    "Х": "X", "І": "I", "Ј": "J", "Ѕ": "S", "У": "Y",
+    # Greek
+    "α": "a", "ο": "o", "ε": "e", "ι": "i", "κ": "k", "ν": "v", "ρ": "p", "τ": "t", "υ": "u", "χ": "x",
+    "Α": "A", "Β": "B", "Ε": "E", "Ζ": "Z", "Η": "H", "Ι": "I", "Κ": "K", "Μ": "M", "Ν": "N", "Ο": "O",
+    "Ρ": "P", "Τ": "T", "Υ": "Y", "Χ": "X",
+    # punctuation look-alikes
+    "\u2019": "'", "\u2018": "'", "\u201c": '"', "\u201d": '"', "\u2010": "-", "\u2011": "-", "\u2212": "-",
+})
+_SPACED = re.compile(r"\b(?:[A-Za-z][ .\-_*·]){3,}[A-Za-z]\b")
+
+
+def normalize_text(text):
+    """Plain-ASCII-ish view of text for safety checks (the original is still what gets stored/shown)."""
+    text = _ud.normalize("NFKC", text or "")                                  # fullwidth, ligatures
+    text = "".join(c for c in text if _ud.category(c) != "Cf")               # zero-width, soft hyphen
+    text = text.translate(_CONFUSABLES)
+    text = "".join(c for c in _ud.normalize("NFKD", text) if not _ud.combining(c))   # accents
+    return _SPACED.sub(_collapse, text)
+
+
+def _collapse(match):
+    letters = re.sub(r"[ .\-_*·]", "", match.group(0))
+    # "I s h a r e d": the standalone words "I"/"a" stay separate from the spelled-out word.
+    if letters[0] in "IAa" and len(letters) > 4:
+        return letters[0] + " " + letters[1:]
+    return letters
 
 _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 _CLAUSE = re.compile(r"[,;:()—–]|\s-\s|\b(?:and|but|so|because|although|though|while|then)\b", re.I)
@@ -158,6 +194,7 @@ def wording_problem(text, outputs, member_text="", earlier_replies="", decision=
     Trusted numbers come from tool outputs and earlier (already checked) replies. Numbers only
     the member supplied may appear only when attributed to them ("you asked for 12 hours"),
     never restated as fact ("your share is 90%")."""
+    text = normalize_text(text)
     if not text.strip():
         return "empty reply"
     trusted = [float(x) for x in reply_numbers(_json.dumps(outputs, default=str)) + reply_numbers(earlier_replies)]
@@ -186,6 +223,7 @@ def wording_problem(text, outputs, member_text="", earlier_replies="", decision=
 
 def decision_problem(text, decision):
     """Why deferral wording disagrees with the calculator's decision, or None."""
+    text = normalize_text(text)
     outcome, hours = decision.get("decision"), decision.get("granted_hours")
     if outcome in ("grant", "counter") and not re.search(rf"(?<!\d){hours}(?!\d)", text):
         return f"does not state the {hours} hours the calculator decided"

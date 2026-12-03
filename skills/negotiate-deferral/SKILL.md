@@ -5,7 +5,7 @@ description: Evaluate a requested deferral using the deadline calculator. Use wh
 
 # Negotiate Deferral
 
-Read get_my_status and get_my_context first.
+Their status and notes are provided with these instructions; do not re-fetch them.
 If the request lacks a clear duration and unit, ask for clarification.
 Call negotiate_deferral only with the requested duration, in whole hours.
 Do not treat a suggested counter-offer as the teammate's acceptance.
