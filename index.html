@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FairShare — Group Project Auditor</title>
+<style>
+  /* ── Reset & base ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2d3148;
+    --accent: #6366f1;
+    --accent2: #8b5cf6;
+    --green: #22c55e;
+    --yellow: #eab308;
+    --red: #ef4444;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --radius: 12px;
+  }
+  html { font-size: 15px; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: 260px;
+    min-height: 100vh;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 24px 16px;
+    gap: 24px;
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    overflow-y: auto;
+  }
+  .sidebar-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar-logo .icon {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .sidebar-logo h1 { font-size: 1.1rem; font-weight: 700; }
+  .sidebar-logo p { font-size: 0.7rem; color: var(--muted); }
+
+  .sidebar-section label {
+    display: block;
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  select, input[type="text"], input[type="number"], input[type="date"], input[type="time"] {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 8px 10px;
+    font-size: 0.85rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  select:focus, input:focus { border-color: var(--accent); }
+
+  .clock-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .clock-label span { font-size: 0.7rem; color: var(--muted); }
+  .clock-value { color: var(--accent); font-weight: 600; font-size: 0.8rem; }
+  input[type="range"] {
+    width: 100%; accent-color: var(--accent); cursor: pointer;
+    background: none; border: none; padding: 4px 0;
+  }
+
+  .status-pill {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 0.75rem; color: var(--muted);
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .dot.green { background: var(--green); }
+  .dot.red { background: var(--red); }
+
+  /* ── Main ── */
+  .main {
+    margin-left: 260px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  /* ── Tabs ── */
+  .tabs {
+    display: flex;
+    gap: 2px;
+    padding: 20px 32px 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .tab {
+    padding: 10px 18px;
+    border-radius: 8px 8px 0 0;
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    color: var(--muted);
+    border: 1px solid transparent;
+    border-bottom: none;
+    transition: all 0.15s;
+    user-select: none;
+  }
+  .tab:hover { color: var(--text); background: var(--surface2); }
+  .tab.active {
+    color: var(--text);
+    background: var(--bg);
+    border-color: var(--border);
+    border-bottom-color: var(--bg);
+  }
+
+  /* ── Content panels ── */
+  .panel { display: none; padding: 32px; }
+  .panel.active { display: block; }
+
+  .page-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+    letter-spacing: -0.02em;
+  }
+  .page-sub { color: var(--muted); font-size: 0.875rem; margin-bottom: 28px; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 24px;
+    margin-bottom: 20px;
+  }
+  .card-title {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 14px;
+  }
+
+  /* ── Metric grid ── */
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+  .metric {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+  }
+  .metric-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
+  .metric-value { font-size: 1.75rem; font-weight: 700; line-height: 1; }
+  .metric-value.accent { color: var(--accent); }
+  .metric-value.green { color: var(--green); }
+  .metric-value.yellow { color: var(--yellow); }
+  .metric-value.red { color: var(--red); }
+
+  /* ── Table ── */
+  .table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  thead th {
+    background: var(--surface2);
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  tbody tr { border-top: 1px solid var(--border); transition: background 0.1s; }
+  tbody tr:hover { background: var(--surface2); }
+  td { padding: 11px 14px; }
+  .flagged-row { background: rgba(239,68,68,0.06); }
+
+  /* ── Progress bars ── */
+  .bar-wrap { background: var(--surface2); border-radius: 999px; height: 8px; overflow: hidden; margin-top: 4px; }
+  .bar { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width 0.6s ease; }
+  .bar.green { background: var(--green); }
+  .bar.yellow { background: var(--yellow); }
+  .bar.red { background: var(--red); }
+
+  /* ── Badges ── */
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+  }
+  .badge-green { background: rgba(34,197,94,0.15); color: var(--green); }
+  .badge-yellow { background: rgba(234,179,8,0.15); color: var(--yellow); }
+  .badge-red { background: rgba(239,68,68,0.15); color: var(--red); }
+  .badge-purple { background: rgba(99,102,241,0.15); color: #a5b4fc; }
+  .badge-gray { background: var(--surface2); color: var(--muted); }
+
+  /* ── Buttons ── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 9px 20px;
+    border-radius: 10px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: all 0.15s;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: white;
+    box-shadow: 0 2px 10px rgba(99,102,241,0.35);
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 18px rgba(99,102,241,0.45); }
+  .btn-primary:disabled { background: var(--surface2); color: var(--muted); box-shadow: none; transform: none; cursor: not-allowed; }
+  .btn-ghost {
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-green { background: rgba(34,197,94,0.15); color: var(--green); border: 1px solid rgba(34,197,94,0.3); }
+  .btn-green:hover { background: rgba(34,197,94,0.25); }
+  .btn-red { background: rgba(239,68,68,0.1); color: var(--red); border: 1px solid rgba(239,68,68,0.2); }
+  .btn-red:hover { background: rgba(239,68,68,0.2); }
+  .btn-sm { padding: 6px 14px; font-size: 0.8rem; border-radius: 8px; }
+
+  /* ── Setup form ── */
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  .form-group label { font-size: 0.75rem; color: var(--muted); font-weight: 500; }
+  .form-group input, .form-group select { background: var(--surface2); }
+
+  .member-row {
+    display: grid;
+    grid-template-columns: 2fr 2fr 1.5fr auto;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .member-row:last-child { border-bottom: none; }
+  .member-num {
+    width: 26px; height: 26px;
+    background: var(--surface2);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.75rem;
+    color: var(--muted);
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+  .toggle {
+    position: relative; width: 36px; height: 20px;
+    display: flex; align-items: center; justify-content: flex-end;
+  }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-track {
+    position: absolute; inset: 0;
+    background: var(--surface2);
+    border-radius: 999px;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    transition: background 0.2s;
+  }
+  .toggle input:checked + .toggle-track { background: var(--accent); border-color: var(--accent); }
+  .toggle-thumb {
+    position: absolute;
+    left: 3px; top: 3px;
+    width: 12px; height: 12px;
+    background: white;
+    border-radius: 50%;
+    transition: transform 0.2s;
+    pointer-events: none;
+  }
+  .toggle input:checked ~ .toggle-thumb { transform: translateX(16px); }
+
+  /* ── Chat ── */
+  .chat-container { display: flex; flex-direction: column; height: 480px; }
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: var(--bg);
+    border-radius: 10px 10px 0 0;
+    border: 1px solid var(--border);
+    border-bottom: none;
+  }
+  .msg { display: flex; gap: 10px; max-width: 85%; }
+  .msg.user { align-self: flex-end; flex-direction: row-reverse; }
+  .msg-bubble {
+    padding: 10px 14px;
+    border-radius: 14px;
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+  .msg.user .msg-bubble { background: var(--accent); color: white; border-radius: 14px 4px 14px 14px; }
+  .msg.assistant .msg-bubble { background: var(--surface2); border-radius: 4px 14px 14px 14px; }
+  .msg-avatar {
+    width: 30px; height: 30px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; flex-shrink: 0;
+    background: var(--surface2);
+  }
+  .decision-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    margin-top: 6px;
+  }
+  .decision-badge.grant { background: rgba(34,197,94,0.15); color: var(--green); }
+  .decision-badge.counter { background: rgba(234,179,8,0.15); color: var(--yellow); }
+  .decision-badge.refuse { background: rgba(239,68,68,0.15); color: var(--red); }
+  .chat-input-row {
+    display: flex;
+    border: 1px solid var(--border);
+    border-radius: 0 0 10px 10px;
+    overflow: hidden;
+  }
+  .chat-input-row input {
+    flex: 1;
+    background: var(--surface2);
+    border: none;
+    border-radius: 0;
+    padding: 12px 16px;
+    font-size: 0.9rem;
+  }
+  .chat-input-row button {
+    background: var(--accent);
+    border: none;
+    color: white;
+    padding: 0 20px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.875rem;
+    transition: background 0.15s;
+  }
+  .chat-input-row button:hover { background: var(--accent2); }
+
+  .member-selector {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px;
+  }
+  .member-chip {
+    padding: 7px 16px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--muted);
+    transition: all 0.15s;
+  }
+  .member-chip.active {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+  }
+
+  /* ── Report ── */
+  .report-preview {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    font-family: 'Courier New', monospace;
+    font-size: 0.8rem;
+    line-height: 1.7;
+    max-height: 420px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .ack-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 16px 0; }
+  .ack-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    display: flex; align-items: center; gap: 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .ack-card.checked { border-color: var(--green); background: rgba(34,197,94,0.07); }
+  .ack-check {
+    width: 20px; height: 20px; border-radius: 50%;
+    border: 2px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .ack-card.checked .ack-check { background: var(--green); border-color: var(--green); color: white; }
+
+  /* ── Noise grid ── */
+  .noise-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+  .noise-pill {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 0.8rem;
+  }
+  .noise-pill span { color: var(--muted); margin-right: 6px; }
+  .noise-pill strong { color: var(--accent); }
+
+  /* ── Empty state ── */
+  .empty {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--muted);
+  }
+  .empty-icon { font-size: 3rem; margin-bottom: 12px; }
+  .empty h3 { font-size: 1rem; margin-bottom: 6px; color: var(--text); }
+  .empty p { font-size: 0.85rem; }
+
+  /* ── Toast ── */
+  #toast {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 18px;
+    font-size: 0.875rem;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    transform: translateY(80px);
+    opacity: 0;
+    transition: all 0.3s;
+    z-index: 999;
+    max-width: 320px;
+  }
+  #toast.show { transform: translateY(0); opacity: 1; }
+  #toast.success { border-color: var(--green); }
+  #toast.error { border-color: var(--red); }
+
+  /* ── Loading spinner ── */
+  .spinner {
+    width: 20px; height: 20px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(15,17,23,0.7);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .loading-overlay.show { display: flex; }
+  .loading-text { color: var(--text); font-weight: 500; }
+
+  /* ── Chart bars ── */
+  .chart { display: flex; align-items: flex-end; gap: 10px; height: 160px; padding: 0 4px; }
+  .chart-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .chart-bars { display: flex; gap: 3px; align-items: flex-end; height: 130px; width: 100%; }
+  .chart-bar {
+    flex: 1;
+    border-radius: 4px 4px 0 0;
+    min-height: 4px;
+    transition: height 0.5s ease;
+  }
+  .chart-bar.actual { background: linear-gradient(180deg, var(--accent), var(--accent2)); }
+  .chart-bar.fair { background: var(--surface2); border: 1px solid var(--border); }
+  .chart-name { font-size: 0.7rem; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .chart-pct { font-size: 0.65rem; color: var(--accent); font-weight: 600; }
+  .chart-legend { display: flex; gap: 14px; margin-bottom: 10px; }
+  .chart-legend-item { display: flex; align-items: center; gap: 5px; font-size: 0.72rem; color: var(--muted); }
+  .chart-legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+
+  .nudge-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 20px;
+    margin-bottom: 12px;
+  }
+  .nudge-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .nudge-name { font-weight: 600; }
+  .nudge-body { font-size: 0.875rem; color: var(--muted); line-height: 1.6; margin-bottom: 14px; border-left: 3px solid var(--accent); padding-left: 12px; }
+  .nudge-actions { display: flex; gap: 8px; }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .metrics { grid-template-columns: repeat(2,1fr); }
+    .form-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner" style="width:36px;height:36px;border-width:3px;"></div>
+  <div class="loading-text" id="loadingText">Analysing repository…</div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="icon">⚖️</div>
+    <div>
+      <h1>FairShare</h1>
+      <p>Group Project Auditor</p>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <label>Demo Fixture</label>
+    <select id="fixtureSelect">
+      <option value="">Loading…</option>
+    </select>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="clock-label">
+      <label style="margin-bottom:0">Simulated Clock</label>
+      <span class="clock-value" id="clockVal">72h before deadline</span>
+    </div>
+    <input type="range" id="clockSlider" min="0" max="336" value="72" />
+    <div class="status-pill" style="margin-top:6px">
+      <div class="dot green"></div>
+      <span id="clockDisplay">—</span>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <label>Credentials</label>
+    <div class="status-pill" style="margin-bottom:5px">
+      <div class="dot" id="keyDot"></div>
+      <span id="keyStatus">Checking…</span>
+    </div>
+    <div class="status-pill">
+      <div class="dot" id="tokenDot"></div>
+      <span id="tokenStatus">Checking…</span>
+    </div>
+  </div>
+
+  <div class="sidebar-section" style="margin-top:auto">
+    <label>What we send to the LLM</label>
+    <p style="font-size:0.72rem;color:var(--muted);line-height:1.5">
+      Only aggregate numbers and your own chat text. Never commit messages or diffs.
+    </p>
+  </div>
+</aside>
+
+<!-- Main -->
+<main class="main">
+  <nav class="tabs">
+    <div class="tab active" data-tab="setup">⚙️ Setup</div>
+    <div class="tab" data-tab="dashboard">📊 Dashboard</div>
+    <div class="tab" data-tab="nudge">💬 Nudge Center</div>
+    <div class="tab" data-tab="report">📄 Report</div>
+  </nav>
+
+  <!-- ── Setup ── -->
+  <div class="panel active" id="tab-setup">
+    <div class="page-title">Project Setup</div>
+    <div class="page-sub">Configure your project and team, then run the analysis.</div>
+
+    <div class="card">
+      <div class="card-title">Project Details</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Project name</label>
+          <input type="text" id="projectName" value="MIT 15.773 Final Project" />
+        </div>
+        <div class="form-group">
+          <label>GitHub repo (owner/name) — leave blank for demo</label>
+          <input type="text" id="repoInput" placeholder="e.g. octocat/Hello-World" />
+        </div>
+        <div class="form-group">
+          <label>Project start date</label>
+          <input type="date" id="startDate" value="2024-11-17" />
+        </div>
+        <div class="form-group">
+          <label>Deadline (UTC)</label>
+          <input type="datetime-local" id="deadlineDate" value="2024-12-05T23:59" />
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Team Members</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+        <span style="font-size:0.8rem;color:var(--muted)">Name · Git emails (comma-sep) · GitHub login · Opted in</span>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-ghost btn-sm" onclick="addMember()">+ Add member</button>
+        </div>
+      </div>
+      <div id="membersContainer"></div>
+    </div>
+
+    <button class="btn btn-primary" id="runBtn" onclick="runAnalysis()" style="font-size:1rem;padding:12px 32px;">
+      🔍 Run Analysis
+    </button>
+  </div>
+
+  <!-- ── Dashboard ── -->
+  <div class="panel" id="tab-dashboard">
+    <div class="page-title">Dashboard</div>
+    <div class="page-sub">Contribution scores vs fair share, with noise filtered out.</div>
+    <div id="dashContent">
+      <div class="empty">
+        <div class="empty-icon">📊</div>
+        <h3>No analysis yet</h3>
+        <p>Go to Setup and click Run Analysis.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Nudge Center ── -->
+  <div class="panel" id="tab-nudge">
+    <div class="page-title">Nudge Center</div>
+    <div class="page-sub">Approve nudges (supervisor view) or chat with the accountability coach (member view).</div>
+    <div id="nudgeContent">
+      <div class="empty">
+        <div class="empty-icon">💬</div>
+        <h3>No analysis yet</h3>
+        <p>Run the analysis first.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Report ── -->
+  <div class="panel" id="tab-report">
+    <div class="page-title">Evidence Report</div>
+    <div class="page-sub">Every member must acknowledge before the report can be sent.</div>
+    <div id="reportContent">
+      <div class="empty">
+        <div class="empty-icon">📄</div>
+        <h3>No analysis yet</h3>
+        <p>Run the analysis first.</p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const API = 'http://localhost:8000';
+let analysisData = null;
+let acknowledged = {};
+let deadlineStr = '2024-12-05T23:59:00';
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+const defaultMembers = [
+  { name: 'Alice Chen', emails: 'alice@mit.edu', login: 'alice', opted: true },
+  { name: 'Bob Kim', emails: 'bob@mit.edu', login: 'bob', opted: true },
+  { name: 'Carol Davis', emails: 'carol@mit.edu', login: 'carol', opted: true },
+  { name: 'Dave Park', emails: 'dave@mit.edu', login: 'dave', opted: false },
+];
+
+function renderMembers() {
+  const c = document.getElementById('membersContainer');
+  c.innerHTML = '';
+  defaultMembers.forEach((m, i) => {
+    const row = document.createElement('div');
+    row.className = 'member-row';
+    row.dataset.index = i;
+    row.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="member-num">${i+1}</div>
+        <input type="text" placeholder="Name" value="${m.name}" onchange="defaultMembers[${i}].name=this.value" style="flex:1" />
+      </div>
+      <input type="text" placeholder="email1@x.com, email2@x.com" value="${m.emails}" onchange="defaultMembers[${i}].emails=this.value" />
+      <input type="text" placeholder="github-login" value="${m.login}" onchange="defaultMembers[${i}].login=this.value" />
+      <label class="toggle">
+        <input type="checkbox" ${m.opted ? 'checked' : ''} onchange="defaultMembers[${i}].opted=this.checked" />
+        <div class="toggle-track"></div>
+        <div class="toggle-thumb"></div>
+      </label>
+    `;
+    c.appendChild(row);
+  });
+}
+
+function addMember() {
+  defaultMembers.push({ name: `Member ${defaultMembers.length+1}`, emails: '', login: '', opted: false });
+  renderMembers();
+}
+
+// ── Tab switching ─────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+  });
+});
+
+// ── Sidebar: fixtures ─────────────────────────────────────────────────────────
+async function loadFixtures() {
+  try {
+    const r = await fetch(`${API}/fixtures`);
+    const d = await r.json();
+    const sel = document.getElementById('fixtureSelect');
+    sel.innerHTML = '<option value="">(live GitHub repo)</option>';
+    d.fixtures.forEach(f => {
+      const opt = document.createElement('option');
+      opt.value = f; opt.textContent = f;
+      sel.appendChild(opt);
+    });
+    sel.value = 'freerider';
+  } catch { document.getElementById('fixtureSelect').innerHTML = '<option value="freerider">freerider (default)</option>'; }
+}
+
+// ── Clock slider ──────────────────────────────────────────────────────────────
+const clockSlider = document.getElementById('clockSlider');
+const clockVal = document.getElementById('clockVal');
+const clockDisplay = document.getElementById('clockDisplay');
+
+function updateClock() {
+  const h = parseInt(clockSlider.value);
+  clockVal.textContent = `${h}h before deadline`;
+  const dl = new Date(deadlineStr + 'Z');
+  const sim = new Date(dl.getTime() - h * 3600000);
+  clockDisplay.textContent = sim.toUTCString().replace(' GMT', ' UTC').substring(0, 25);
+}
+clockSlider.addEventListener('input', updateClock);
+updateClock();
+
+document.getElementById('deadlineDate').addEventListener('change', e => {
+  deadlineStr = e.target.value;
+  updateClock();
+});
+
+// ── Status check ──────────────────────────────────────────────────────────────
+async function checkStatus() {
+  try {
+    const r = await fetch(`${API}/status`);
+    const d = await r.json();
+    document.getElementById('keyDot').className = 'dot ' + (d.has_key ? 'green' : 'red');
+    document.getElementById('keyStatus').textContent = d.has_key ? 'Anthropic key set' : 'No API key (demo mode)';
+    document.getElementById('tokenDot').className = 'dot ' + (d.has_token ? 'green' : 'red');
+    document.getElementById('tokenStatus').textContent = d.has_token ? 'GitHub token set' : 'No GitHub token';
+  } catch {
+    document.getElementById('keyStatus').textContent = 'Server not running';
+  }
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+let toastTimer;
+function toast(msg, type = 'success') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show ' + type;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.className = '', 3500);
+}
+
+// ── Loading ───────────────────────────────────────────────────────────────────
+function setLoading(show, text = 'Analysing repository…') {
+  document.getElementById('loadingText').textContent = text;
+  document.getElementById('loadingOverlay').classList.toggle('show', show);
+}
+
+// ── Run Analysis ──────────────────────────────────────────────────────────────
+async function runAnalysis() {
+  const fixture = document.getElementById('fixtureSelect').value || null;
+  const repo = document.getElementById('repoInput').value.trim() || null;
+  if (!fixture && !repo) { toast('Select a fixture or enter a repo', 'error'); return; }
+
+  const members = defaultMembers.map((m, i) => ({
+    id: `m${i+1}`,
+    name: m.name,
+    emails: m.emails.split(',').map(e => e.trim()).filter(Boolean),
+    github_login: m.login || null,
+    opted_in: m.opted,
+  }));
+
+  deadlineStr = document.getElementById('deadlineDate').value;
+
+  setLoading(true);
+  try {
+    const r = await fetch(`${API}/analyse`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        project_name: document.getElementById('projectName').value,
+        start: document.getElementById('startDate').value,
+        deadline: deadlineStr,
+        members,
+        fixture,
+        repo,
+        hours_before_deadline: parseInt(clockSlider.value),
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || 'Analysis failed');
+    analysisData = d;
+    acknowledged = {};
+    renderDashboard(d);
+    renderNudgeCenter(d, members);
+    renderReport(d, members);
+    // switch to dashboard
+    document.querySelector('[data-tab="dashboard"]').click();
+    toast('Analysis complete!');
+  } catch (e) {
+    toast(e.message, 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+// ── Dashboard ─────────────────────────────────────────────────────────────────
+function renderDashboard(d) {
+  const el = document.getElementById('dashContent');
+  const flagged = d.stats.filter(s => s.flagged_low).length;
+  const totalFlags = Object.values(d.flag_counts).reduce((a,b) => a+b, 0);
+
+  const badgeClass = h => h > 48 ? 'green' : h > 12 ? 'yellow' : 'red';
+
+  el.innerHTML = `
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-label">Hours left</div>
+        <div class="metric-value ${badgeClass(d.hours_left)}">${Math.round(d.hours_left)}h</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Members</div>
+        <div class="metric-value accent">${d.stats.length}</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Commits analysed</div>
+        <div class="metric-value">${d.total_commits}${d.truncated ? '+' : ''}</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Below threshold</div>
+        <div class="metric-value ${flagged > 0 ? 'red' : 'green'}">${flagged}</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Contribution vs Fair Share</div>
+      <div class="chart-legend">
+        <div class="chart-legend-item"><div class="chart-legend-dot" style="background:var(--accent)"></div> Actual share</div>
+        <div class="chart-legend-item"><div class="chart-legend-dot" style="background:var(--surface2);border:1px solid var(--border)"></div> Fair share</div>
+      </div>
+      <div class="chart">
+        ${d.stats.map(s => {
+          const h = Math.max(4, s.share_pct * 1.1);
+          const fh = Math.max(4, s.fair_pct * 1.1);
+          const color = s.flagged_low ? 'var(--red)' : 'var(--accent)';
+          return `
+            <div class="chart-col">
+              <div class="chart-pct">${s.share_pct}%</div>
+              <div class="chart-bars">
+                <div class="chart-bar actual" style="height:${h}%;background:${s.flagged_low ? 'var(--red)' : 'linear-gradient(180deg,var(--accent),var(--accent2))'}"></div>
+                <div class="chart-bar fair" style="height:${fh}%"></div>
+              </div>
+              <div class="chart-name">${s.name.split(' ')[0]}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Member Stats</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>Member</th><th>Score</th><th>Share %</th><th>Fair %</th><th>Ratio</th>
+            <th>Remaining hrs</th><th>Status</th><th>Flags</th>
+          </tr></thead>
+          <tbody>
+            ${d.stats.map(s => `
+              <tr class="${s.flagged_low ? 'flagged-row' : ''}">
+                <td><strong>${s.name}</strong></td>
+                <td>${s.score}</td>
+                <td>
+                  <div>${s.share_pct}%</div>
+                  <div class="bar-wrap" style="width:80px">
+                    <div class="bar ${s.flagged_low ? 'red' : ''}" style="width:${Math.min(100,s.share_pct/s.fair_pct*100)}%"></div>
+                  </div>
+                </td>
+                <td>${s.fair_pct}%</td>
+                <td>${s.ratio}</td>
+                <td>${s.remaining_hours}h</td>
+                <td>${s.flagged_low
+                  ? '<span class="badge badge-red">⚠ Below threshold</span>'
+                  : '<span class="badge badge-green">On track</span>'}</td>
+                <td>${s.flags.map(f => `<span class="badge badge-gray">${f}</span>`).join(' ') || '—'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    ${totalFlags > 0 ? `
+    <div class="card">
+      <div class="card-title">Filtered Noise</div>
+      <div class="noise-grid">
+        ${Object.entries(d.flag_counts).map(([k,v]) =>
+          `<div class="noise-pill"><span>${k.replace(/_/g,' ')}</span><strong>${v} commit${v>1?'s':''}</strong></div>`
+        ).join('')}
+      </div>
+    </div>` : ''}
+
+    <div class="card">
+      <div class="card-title">Per-Commit Scores (first 100)</div>
+      <div class="table-wrap" style="max-height:300px;overflow-y:auto">
+        <table>
+          <thead><tr><th>SHA</th><th>Member</th><th>Weighted Lines</th><th>Flags</th></tr></thead>
+          <tbody>
+            ${d.per_commit.map(c => `
+              <tr>
+                <td><code style="font-size:0.8rem;color:var(--muted)">${c.sha}</code></td>
+                <td>${c.member}</td>
+                <td>${c.score}</td>
+                <td>${c.flags.map(f => `<span class="badge badge-gray">${f}</span>`).join(' ') || '—'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+// ── Nudge Center ──────────────────────────────────────────────────────────────
+let activeChatMember = null;
+
+function renderNudgeCenter(d, members) {
+  const el = document.getElementById('nudgeContent');
+  const flagged = d.stats.filter(s => s.flagged_low && s.nudge && s.nudge.should_nudge);
+
+  el.innerHTML = `
+    <div class="member-selector">
+      <div class="member-chip active" id="chip-supervisor" onclick="switchView('supervisor', d, members)">👁 Supervisor</div>
+      ${d.stats.map(s =>
+        `<div class="member-chip" id="chip-${s.member_id}" onclick="switchView('${s.member_id}', null, null)">${s.name.split(' ')[0]}</div>`
+      ).join('')}
+    </div>
+    <div id="supervisorView">
+      <div class="card">
+        <div class="card-title">Pending Nudges</div>
+        ${flagged.length === 0
+          ? '<p style="color:var(--muted);font-size:0.875rem">No nudges needed — everyone is on track (or not opted in).</p>'
+          : flagged.map(s => {
+              const toneIcon = { gentle:'🟡', firm:'🟠', strict:'🔴' }[s.nudge.tone] || '⚪';
+              const toneColor = { gentle: 'badge-yellow', firm:'badge-yellow', strict:'badge-red'}[s.nudge.tone];
+              return `
+                <div class="nudge-card" id="nudge-${s.member_id}">
+                  <div class="nudge-header">
+                    <span class="nudge-name">${toneIcon} ${s.name}</span>
+                    <span class="badge ${toneColor}">${s.nudge.tone.toUpperCase()}</span>
+                  </div>
+                  <div class="nudge-body" id="nudge-body-${s.member_id}">
+                    ${s.name.split(' ')[0]}, you're at ${s.share_pct}% (fair: ${s.fair_pct}%).
+                    ~${s.remaining_hours}h of work remaining, ${Math.round(d.hours_left)}h until deadline.
+                  </div>
+                  <div class="nudge-actions">
+                    <button class="btn btn-green btn-sm" onclick="approveNudge('${s.member_id}')">✅ Approve & Send</button>
+                    <button class="btn btn-ghost btn-sm" onclick="document.getElementById('nudge-${s.member_id}').remove()">✕ Dismiss</button>
+                  </div>
+                </div>
+              `;
+            }).join('')
+        }
+      </div>
+    </div>
+    <div id="memberChatViews" style="display:none"></div>
+  `;
+}
+
+function switchView(id, d, members) {
+  document.querySelectorAll('.member-chip').forEach(c => c.classList.remove('active'));
+  document.getElementById('chip-' + (id === 'supervisor' ? 'supervisor' : id)).classList.add('active');
+
+  const supView = document.getElementById('supervisorView');
+  const memberViews = document.getElementById('memberChatViews');
+
+  if (id === 'supervisor') {
+    supView.style.display = '';
+    memberViews.style.display = 'none';
+  } else {
+    supView.style.display = 'none';
+    memberViews.style.display = '';
+    activeChatMember = id;
+    renderChat(id);
+  }
+}
+
+function renderChat(memberId) {
+  const stats = analysisData.stats.find(s => s.member_id === memberId);
+  const memberViews = document.getElementById('memberChatViews');
+
+  memberViews.innerHTML = `
+    <div class="metrics" style="grid-template-columns:repeat(4,1fr);margin-bottom:20px">
+      <div class="metric"><div class="metric-label">Your share</div><div class="metric-value accent">${stats.share_pct}%</div></div>
+      <div class="metric"><div class="metric-label">Fair share</div><div class="metric-value">${stats.fair_pct}%</div></div>
+      <div class="metric"><div class="metric-label">Hours left</div><div class="metric-value yellow">${Math.round(analysisData.hours_left)}h</div></div>
+      <div class="metric"><div class="metric-label">Deferrals left</div><div class="metric-value" id="deferrals-left-${memberId}">2</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Chat with Accountability Coach</div>
+      <div class="chat-container">
+        <div class="chat-messages" id="chat-${memberId}">
+          <div class="msg assistant">
+            <div class="msg-avatar">🤖</div>
+            <div class="msg-bubble">
+              Hey ${stats.name.split(' ')[0]}! You're at ${stats.share_pct}% of contributions
+              (fair share: ${stats.fair_pct}%). You have ~${stats.remaining_hours}h of work
+              remaining with ${Math.round(analysisData.hours_left)}h until the deadline.
+              How can I help?
+            </div>
+          </div>
+        </div>
+        <div class="chat-input-row">
+          <input type="text" id="chatInput-${memberId}" placeholder="Message the coach… (ask for a deferral, check status, etc.)"
+            onkeydown="if(event.key==='Enter') sendChat('${memberId}')" />
+          <button onclick="sendChat('${memberId}')">Send →</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function sendChat(memberId) {
+  const input = document.getElementById(`chatInput-${memberId}`);
+  const msg = input.value.trim();
+  if (!msg) return;
+  input.value = '';
+
+  appendMsg(memberId, 'user', msg);
+
+  try {
+    const r = await fetch(`${API}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        member_id: memberId,
+        message: msg,
+        hours_before_deadline: parseInt(clockSlider.value),
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail);
+    appendMsg(memberId, 'assistant', d.reply, d.decision);
+    if (d.deferrals_left !== undefined) {
+      const el = document.getElementById(`deferrals-left-${memberId}`);
+      if (el) el.textContent = d.deferrals_left;
+    }
+  } catch (e) {
+    appendMsg(memberId, 'assistant', `Error: ${e.message}`);
+  }
+}
+
+function appendMsg(memberId, role, text, decision = null) {
+  const container = document.getElementById(`chat-${memberId}`);
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+
+  let badge = '';
+  if (decision) {
+    const d = decision.decision;
+    const labels = { grant: '🟢 GRANTED', counter: '🟡 COUNTER-OFFER', refuse: '🔴 REFUSED', invalid: '⚪ INVALID' };
+    badge = `<div class="decision-badge ${d}">${labels[d] || d.toUpperCase()}</div>`;
+    if (d === 'grant' || d === 'counter') badge += `<div style="font-size:0.7rem;color:var(--muted);margin-top:3px">Granted: ${decision.granted_hours}h · Used numbers: ${decision.hours_left}h left, ${decision.remaining_hours}h work needed</div>`;
+  }
+
+  div.innerHTML = role === 'user'
+    ? `<div class="msg-avatar" style="background:var(--accent);color:white">🧑</div>
+       <div class="msg-bubble">${escHtml(text)}</div>`
+    : `<div class="msg-avatar">🤖</div>
+       <div><div class="msg-bubble">${escHtml(text)}${badge}</div></div>`;
+
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+async function approveNudge(memberId) {
+  try {
+    const r = await fetch(`${API}/nudge/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ member_id: memberId }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail);
+    document.getElementById(`nudge-${memberId}`).innerHTML =
+      `<div style="display:flex;align-items:center;gap:10px;color:var(--green);font-size:0.875rem">
+        <span>✓</span><span>Nudge sent to ${analysisData.stats.find(s=>s.member_id===memberId)?.name}</span>
+      </div>`;
+    toast('Nudge approved and sent!');
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+// ── Report ────────────────────────────────────────────────────────────────────
+function renderReport(d, members) {
+  const el = document.getElementById('reportContent');
+  el.innerHTML = `
+    <div class="card">
+      <div class="card-title">Member Acknowledgement</div>
+      <p style="font-size:0.85rem;color:var(--muted);margin-bottom:14px">
+        Each member must confirm they have read the report before it can be sent.
+      </p>
+      <div class="ack-grid" id="ackGrid">
+        ${d.stats.map(s => `
+          <div class="ack-card" id="ack-card-${s.member_id}" onclick="toggleAck('${s.member_id}', '${s.name}')">
+            <div class="ack-check" id="ack-check-${s.member_id}"></div>
+            <span style="font-size:0.875rem">${s.name}</span>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Report Preview</div>
+      <div class="report-preview" id="reportPreview">Loading…</div>
+    </div>
+
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <button class="btn btn-ghost" id="downloadBtn" onclick="downloadReport()">⬇️ Download .md</button>
+      <button class="btn btn-primary" id="sendBtn" disabled onclick="sendReport()">📤 Approve & Send to Instructor</button>
+      <span id="ackStatus" style="font-size:0.8rem;color:var(--muted)">Waiting for all acknowledgements…</span>
+    </div>
+  `;
+  loadReport();
+}
+
+async function loadReport() {
+  try {
+    const r = await fetch(`${API}/report`);
+    const d = await r.json();
+    document.getElementById('reportPreview').textContent = d.report;
+    window._reportText = d.report;
+  } catch {}
+}
+
+async function toggleAck(memberId, name) {
+  acknowledged[memberId] = !acknowledged[memberId];
+  const card = document.getElementById(`ack-card-${memberId}`);
+  const check = document.getElementById(`ack-check-${memberId}`);
+  card.classList.toggle('checked', acknowledged[memberId]);
+  check.textContent = acknowledged[memberId] ? '✓' : '';
+
+  if (acknowledged[memberId]) {
+    try {
+      await fetch(`${API}/acknowledge`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ member_id: memberId }),
+      });
+    } catch {}
+  }
+
+  const allAcked = analysisData.stats.every(s => acknowledged[s.member_id]);
+  document.getElementById('sendBtn').disabled = !allAcked;
+  document.getElementById('ackStatus').textContent = allAcked
+    ? '✅ All acknowledged — ready to send.'
+    : `Waiting for: ${analysisData.stats.filter(s => !acknowledged[s.member_id]).map(s=>s.name.split(' ')[0]).join(', ')}`;
+}
+
+async function sendReport() {
+  try {
+    const r = await fetch(`${API}/report/send`, { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail);
+    document.getElementById('sendBtn').textContent = '✅ Report sent!';
+    document.getElementById('sendBtn').disabled = true;
+    toast('Report delivered to instructor (logged in outbox)!');
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+function downloadReport() {
+  const text = window._reportText || 'No report yet.';
+  const blob = new Blob([text], { type: 'text/markdown' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'fairshare_report.md';
+  a.click();
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+renderMembers();
+loadFixtures();
+checkStatus();
+setInterval(checkStatus, 10000);
+</script>
+</body>
+</html>
