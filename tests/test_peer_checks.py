@@ -233,3 +233,62 @@ def test_live_member_still_sees_their_own_work_claim(app):
     subject_live = add_member_session(app, pid, me, mode="live")
     claims = app.get(f"/projects/{pid}/checks", headers=subject_live).json()["checks"]
     assert len(claims) == 1 and claims[0]["kind"] == "work_claim" and claims[0]["about_you"] is True
+
+
+# ---- C's safety asks for the gate (Mia) --------------------------------------------
+
+def _votes(app, check_id):
+    with app.app.state.store.db.connect() as con:
+        return [dict(r) for r in con.execute(
+            "SELECT voter_member_id, vote, simulated FROM peer_votes WHERE check_id=?", (check_id,))]
+
+
+def test_c1_simulate_is_403_in_live_mode_and_records_nothing(app):
+    """A live coordinator must not be able to fake teammates' votes."""
+    pid, auth, me, check = analysed_freerider(app)
+    live_coordinator = add_member_session(app, pid, "m1", mode="live", role="coordinator")
+    for _ in range(3):
+        r = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True},
+                     headers=live_coordinator)
+        assert r.status_code == 403
+    assert _votes(app, check["id"]) == []
+    status = app.get(f"/projects/{pid}/checks", headers=live_coordinator).json()["checks"][0]["status"]
+    assert status == "open"
+
+
+def test_c2_same_member_twice_is_one_vote_not_two(app):
+    pid, auth, me, check = analysed_freerider(app)
+    alice = add_member_session(app, pid, "m1", mode="live")
+    assert app.post(f"/projects/{pid}/checks/{check['id']}/votes", json={"vote": True}, headers=alice).status_code == 200
+    assert app.post(f"/projects/{pid}/checks/{check['id']}/votes", json={"vote": True}, headers=alice).status_code == 409
+    # Still one vote, still open: a repeat never reaches the 2-vote threshold.
+    view = app.get(f"/projects/{pid}/checks", headers=alice).json()["checks"][0]
+    assert view["votes"]["yes"] == 1 and view["status"] == "open"
+    # A simulated teammate is always a *different* member from anyone who already voted.
+    app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
+    voters = [v["voter_member_id"] for v in _votes(app, check["id"])]
+    assert len(voters) == len(set(voters)) == 2 and me not in voters
+
+
+def test_c3_vote_is_an_extra_gate_not_the_approval(app):
+    """The draft a vote creates stays pending and still needs coordinator approval
+    with the exact fingerprint; in the sandbox approval only simulates the send."""
+    pid, auth, me, check = analysed_freerider(app)
+    for _ in range(2):
+        result = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True},
+                          headers=auth).json()
+    aid = result["outbox_action_id"]
+    action = next(a for a in app.get(f"/projects/{pid}/outbox", headers=auth).json() if a["id"] == aid)
+    assert action["status"] == "pending" and action["provider_id"] is None
+    # A teammate (member role) cannot approve it.
+    alice = add_member_session(app, pid, "m1", mode="sandbox", role="member")
+    assert app.post(f"/projects/{pid}/outbox/{aid}/approve", json={"fingerprint": action["fingerprint"]},
+                    headers=alice).status_code == 403
+    # Wrong fingerprint is refused and nothing changes.
+    assert app.post(f"/projects/{pid}/outbox/{aid}/approve", json={"fingerprint": "0" * 64},
+                    headers=auth).status_code == 409
+    assert next(a for a in app.get(f"/projects/{pid}/outbox", headers=auth).json()
+                if a["id"] == aid)["status"] == "pending"
+    approved = app.post(f"/projects/{pid}/outbox/{aid}/approve", json={"fingerprint": action["fingerprint"]},
+                        headers=auth).json()
+    assert approved["status"] == "simulated"
