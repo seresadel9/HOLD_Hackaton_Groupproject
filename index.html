@@ -365,7 +365,22 @@ function setLoading(v, t = 'Analysing repository…') {
   document.getElementById('loadingText').textContent = t;
   document.getElementById('loadingOverlay').classList.toggle('show', v);
 }
-function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+                  .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// User- or repo-controlled text (member names, note text) never goes inside inline onclick code:
+// buttons carry data-* attributes and one delegated listener reads them (no HTML/JS injection).
+let notesById = {};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const d = el.dataset;
+  if (d.action === 'switch-member') switchChatMember(d.memberId, d.firstName, el);
+  else if (d.action === 'confirm-note' && notesById[d.noteId]) confirmNote(d.noteId, notesById[d.noteId].summary);
+  else if (d.action === 'ask-teammates') requestTeammateCheck(d.noteId);
+});
 
 // Session init
 async function initSession() {
@@ -615,7 +630,7 @@ function renderNudge(d) {
         <span style="font-size:0.8rem;color:var(--muted)">Act as</span>
         ${d.stats.map(s => `
           <button class="act-chip ${s.member_id === startMember?.member_id ? 'active' : ''}"
-            onclick="switchChatMember('${s.member_id}', '${esc(s.name.split(' ')[0])}', this)">
+            data-action="switch-member" data-member-id="${esc(s.member_id)}" data-first-name="${esc(s.name.split(' ')[0])}">
             ${esc(s.name.split(' ')[0])}
           </button>`).join('')}
       </div>
@@ -835,6 +850,7 @@ async function refreshNotes() {
   try {
     const proj = await apiFetch('GET', `/projects/${projectId}`);
     const notes = proj.notes || [];
+    notesById = Object.fromEntries(notes.map(n => [n.id, n]));
     if (!notes.length) {
       el.innerHTML = '<div style="font-size:0.8rem;color:var(--muted)">No notes yet.</div>';
       return;
@@ -844,11 +860,13 @@ async function refreshNotes() {
         <div class="note-item-text">${esc(n.summary)}</div>
         <div class="note-item-meta">
           Category: ${esc(n.category || '—')}
-          ${n.confirmed ? ' · <span class="note-confirmed">✓ you confirmed</span>' : ''}
+          ${n.member_id !== proj.member_id ? ' · <span class="note-confirmed">shared by a teammate</span>'
+            : (n.confirmed ? ' · <span class="note-confirmed">✓ you confirmed</span>' : '')}
         </div>
-        ${n.confirmed && n.shared
-          ? `<button class="btn btn-ghost btn-sm" onclick="requestTeammateCheck('${n.id}')">Ask teammates to confirm</button>`
-          : (!n.confirmed ? `<button class="btn btn-ghost btn-sm" onclick="confirmNote('${n.id}', ${JSON.stringify(esc(n.summary))})">Confirm &amp; share</button>` : '')}
+        ${n.member_id !== proj.member_id ? ''
+          : n.confirmed && n.shared
+            ? `<button class="btn btn-ghost btn-sm" data-action="ask-teammates" data-note-id="${esc(n.id)}">Ask teammates to confirm</button>`
+            : (!n.confirmed ? `<button class="btn btn-ghost btn-sm" data-action="confirm-note" data-note-id="${esc(n.id)}">Confirm &amp; share</button>` : '')}
       </div>
     `).join('');
   } catch {}
