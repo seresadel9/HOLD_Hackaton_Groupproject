@@ -416,6 +416,18 @@ class Repository:
                     return mid
         raise ServiceError("No simulated teammate is left to vote on this check.", 409)
 
+    def confirmed_nudge_check(self, ctx, member_id):
+        """Most recent nudge check about member_id that teammates confirmed recently."""
+        cutoff = time.time() - config.PEER_TIMEOUT_HOURS * 3600
+        with self.db.connect() as con:
+            row = con.execute("SELECT * FROM peer_checks WHERE project_id=? AND subject_member_id=? "
+                              "AND kind='nudge' AND status='confirmed' AND decided_at>=? "
+                              "ORDER BY decided_at DESC LIMIT 1",
+                              (ctx.project_id, member_id, cutoff)).fetchone()
+        if not row:
+            return None
+        return {**dict(row), "facts": json.loads(row["facts"])}
+
     def note_for_claim(self, ctx, note_id):
         with self.db.connect() as con:
             row = con.execute("SELECT * FROM notes WHERE id=? AND project_id=? AND member_id=?",
