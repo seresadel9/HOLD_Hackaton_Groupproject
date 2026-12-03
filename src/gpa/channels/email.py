@@ -1,5 +1,6 @@
 """Opt-in email transport using a dedicated TLS-enabled bot mailbox."""
 import email
+import email.policy  # used by poll_once(); must be imported explicitly
 import imaplib
 import os
 import re
@@ -33,7 +34,8 @@ def poll_once(store):
         inbox.select("INBOX")
         validity = inbox.response("UIDVALIDITY")[1][0].decode()
         _, ids = inbox.uid("search", None, "UNSEEN")
-        for uid in (ids[0] or b"").split()[:10]:
+        # Take the NEWEST 10: ignored mail stays unread, so taking the oldest 10 would starve new mail.
+        for uid in (ids[0] or b"").split()[-10:]:
             # Check RFC822.SIZE before downloading so an attachment cannot exhaust memory.
             _, sizes = inbox.uid("fetch", uid, "(RFC822.SIZE)")
             match = re.search(rb"RFC822.SIZE (\d+)", sizes[0] or b"")
