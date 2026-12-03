@@ -180,3 +180,47 @@ def test_deferral_result_reports_updated_allowance(chat):
     chat.send("Can I get a 12 hour extension?", llm)
     tool_result = llm.calls[1]["messages"][-1]["content"][0]["content"]
     assert '"deferrals_left_now": 1' in tool_result
+
+
+# ---- counter-offers count only once accepted ------------------------------------------
+
+def deferrals_used(chat):
+    data = chat.store.project(chat.ctx)["data"]
+    return next(m for m in data["members"] if m["id"] == chat.ctx.member_id).get("deferrals_used", 0)
+
+
+def test_counter_offer_uses_no_deferral_until_accepted(chat):
+    reply = chat.send("Can I get a 70 hour extension?")        # sandbox has ~72h left -> counter
+    assert reply["decision"]["decision"] == "counter"
+    offered = reply["decision"]["granted_hours"]
+    assert deferrals_used(chat) == 0
+
+    accepted = chat.send("Yes, I accept.")
+    assert accepted["skill"] == "negotiate-deferral"
+    assert accepted["decision"]["decision"] == "grant"
+    assert accepted["decision"]["granted_hours"] == offered
+    assert deferrals_used(chat) == 1
+
+
+def test_accepting_twice_or_without_an_offer_does_nothing(chat):
+    assert chat.send("I accept the offer")["decision"] is None
+    chat.send("Can I get a 70 hour extension?")
+    chat.send("I accept")
+    second = chat.send("I accept")
+    assert second["decision"] is None
+    assert deferrals_used(chat) == 1
+
+
+def test_model_cannot_accept_an_offer_for_the_member(chat):
+    chat.send("Can I get a 70 hour extension?")
+    llm = ScriptedLLM(uses("accept_counter_offer"), says("Okay."))
+    reply = chat.send("Can I think about the extension offer?", llm)
+    assert reply["decision"] is None
+    assert deferrals_used(chat) == 0
+    assert "does not accept" in llm.calls[1]["messages"][-1]["content"][0]["content"]
+
+
+def test_declining_an_offer_is_not_acceptance(chat):
+    chat.send("Can I get a 70 hour extension?")
+    chat.send("No, I don't accept that.")
+    assert deferrals_used(chat) == 0

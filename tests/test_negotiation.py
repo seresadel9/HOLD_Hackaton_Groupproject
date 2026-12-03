@@ -80,13 +80,14 @@ def test_negotiation_cases_json():
                 f"Case {case['id']}: expected granted_hours={case['expected_granted']}, got {result.get('granted_hours')}"
 
 
-def test_record_deferral_counts_grant_and_counter_only():
+def test_record_deferral_counts_grants_only():
+    # A counter-offer is counted only once accepted (the calculator is re-run and grants).
     m = _member(0)
     record_deferral(m, {"decision": "grant", "granted_hours": 12})
     record_deferral(m, {"decision": "counter", "granted_hours": 2})
     record_deferral(m, {"decision": "refuse", "why": "not_enough_time"})
     record_deferral(m, {"decision": "invalid", "reason": "out_of_range"})
-    assert m.deferrals_used == 2
+    assert m.deferrals_used == 1
 
 
 def test_limit_enforced_after_repeated_requests():

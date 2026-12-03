@@ -246,8 +246,13 @@ class Repository:
             data = json.loads(row["data"])
             member = next(m for m in data["members"] if m["id"] == ctx.member_id)
             decision = calculate(member)
-            if decision.get("decision") in ("grant", "counter"):
+            if decision.get("decision") == "grant":
                 member["deferrals_used"] = member.get("deferrals_used", 0) + 1
+                member.pop("pending_offer", None)
+            elif decision.get("decision") == "counter":
+                # A counter-offer is only an offer: it uses no deferral until the member accepts it,
+                # and accepting re-runs the calculator (see ToolRegistry.accept).
+                member["pending_offer"] = {"hours": decision["granted_hours"], "message_id": message_id}
             con.execute("UPDATE projects SET data=? WHERE id=?", (json.dumps(data), ctx.project_id))
             con.execute("INSERT INTO decisions VALUES (?,?,?,?)",
                         (message_id, ctx.project_id, ctx.member_id, json.dumps(decision)))

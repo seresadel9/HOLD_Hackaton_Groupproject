@@ -38,10 +38,28 @@ def decision_next(decision):
         return f"Say the calculator granted {hours} hours. Say the instructor's deadline is unchanged."
     if outcome == "counter":
         return (f"Say the calculator can offer {hours} hours instead (a counter-offer, not yet accepted). "
+                "It uses none of their deferrals unless they accept it; ask whether they accept. "
                 "Do not say granted. Say the instructor's deadline is unchanged.")
     if outcome == "refuse":
         return "Say the calculator cannot grant this request and give its reason in plain words. Do not say granted."
     return "Ask the member for one clear duration between 1 and 168 hours."
+
+
+# The member's own words must accept; the model cannot accept an offer on their behalf.
+_ACCEPT = re.compile(r"\baccept\b|\bi'?ll take (?:it|that|the|those|them)\b|\btake (?:the|that|your) offer\b|"
+                     r"^\s*(?:yes|yep|yeah|ok(?:ay)?|sure|deal)\b", re.I)
+# Any negation or hesitation means "not accepted"; at worst the member is asked again.
+_DECLINE = re.compile(r"\b(no|not|never|decline|reject|refuse|maybe|think|later|wait|instead|but)\b|n't\b", re.I)
+
+
+def accepts(text):
+    """True only for a plain acceptance in the member's own words."""
+    return bool(_ACCEPT.search(text)) and not _DECLINE.search(text)
+
+
+def pending_offer(store, ctx):
+    member = next(m for m in store.project(ctx)["data"]["members"] if m["id"] == ctx.member_id)
+    return member.get("pending_offer")
 
 
 def tool_schema(name, description, model=None):
@@ -102,6 +120,25 @@ class ToolRegistry:
                 "next": decision_next(self.decision) + f" After this request they have {left} deferrals left. "
                         "Earlier replies were correct when given; do not correct them."}
 
+    def accept(self, **_):
+        """Accept the member's open counter-offer: re-run the calculator for those hours now."""
+        if not accepts(self.message["text"]):
+            return {"error": "Not accepted: the member's message does not accept an offer.",
+                    "next": "Ask whether they accept the counter-offer. Do not accept it for them."}
+        offer = pending_offer(self.store, self.ctx)
+        if not offer:
+            return {"error": "There is no open counter-offer to accept.",
+                    "next": "Say there is no open offer, and ask how many hours they want to request."}
+        deadline = self.deadline()
+        self.decision = self.store.record_decision(
+            self.ctx, self.message["id"],
+            lambda member: negotiate_deferral(Member.model_validate(member), offer["hours"], "none", deadline),
+        )
+        left = self.status()["deferrals_left"]
+        return {**self.decision, "accepted_offer_hours": offer["hours"], "deferrals_left_now": left,
+                "next": decision_next(self.decision) + f" After this they have {left} deferrals left. If it was "
+                        "granted, say they accepted the offer. Earlier replies were correct when given."}
+
     def context(self):
         result = scoped_context(self.store, self.ctx)
         own = [n for n in result["notes"] if n["member_id"] == self.ctx.member_id]
@@ -137,6 +174,9 @@ class ToolRegistry:
         elif self.skill == "negotiate-deferral":
             base.append((tool_schema("negotiate_deferral", "Calculate the explicit duration requested by this member.",
                                      DeferralInput), self.negotiate))
+            base.append((tool_schema("accept_counter_offer",
+                                     "Accept this member's open counter-offer, only when their message accepts it."),
+                         self.accept))
         else:
             base.append((tool_schema("propose_context_note", "Propose a private note, never approve sharing.",
                                      NoteInput), self.note))

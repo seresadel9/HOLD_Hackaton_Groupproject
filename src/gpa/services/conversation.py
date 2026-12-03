@@ -8,7 +8,7 @@ from src.gpa.agent.loop import run_agent
 from src.gpa.agent.prompts import AGENT_SYSTEM
 from src.gpa.agent.skills import choose_skill, instructions
 from src.gpa.agent.validators import decision_problem, wording_problem  # noqa: F401 (re-exported)
-from src.gpa.agent.tool_registry import NEW_INFO, ToolRegistry, is_recall_only, requested_duration
+from src.gpa.agent.tool_registry import NEW_INFO, ToolRegistry, accepts, pending_offer, is_recall_only, requested_duration
 from src.gpa.contracts import AgentReply
 from src.gpa.services.context import conversation_history
 from src.gpa.storage.repository import ServiceError
@@ -44,8 +44,8 @@ def decision_text(decision):
         return f"Granted: {decision['granted_hours']} hours of deferral under the calculator's rule. " \
                "The project deadline has not changed."
     if outcome == "counter":
-        return f"Counter-offer: {decision['granted_hours']} hours. This is an offer, not your acceptance. " \
-               "The project deadline has not changed."
+        return f"Counter-offer: {decision['granted_hours']} hours. It uses none of your deferrals unless you " \
+               "accept it; reply \"I accept\" to take it. The project deadline has not changed."
     return "Refused: the calculator cannot grant this request (" + decision.get("why", "invalid_request") + ")."
 
 
@@ -89,6 +89,10 @@ def fallback_text(skill, text, status, context, ctx, call):
 def handle_message(store, ctx, message, llm_factory=None):
     started = time.monotonic()
     skill = choose_skill(message["text"])
+    offer = pending_offer(store, ctx)
+    # "Yes" right after a counter-offer is an answer to that offer, whatever its wording.
+    if skill != "negotiate-deferral" and offer and accepts(message["text"]):
+        skill = "negotiate-deferral"
     registry = ToolRegistry(store, ctx, message, skill)
     schemas, impls = registry.tools()
     history = conversation_history(store, ctx, message["id"])
@@ -130,7 +134,10 @@ def handle_message(store, ctx, message, llm_factory=None):
     if skill == "negotiate-deferral":
         hours = requested_duration(message["text"])
         model_decided = registry.decision is not None
-        if hours and registry.decision is None:
+        accepting = bool(offer and accepts(message["text"]))
+        if accepting and registry.decision is None:
+            call("accept_counter_offer")
+        elif hours and registry.decision is None:
             call("negotiate_deferral", requested_hours=hours, reason_category="none")
         if registry.decision:
             # The model's wording is kept only if it called the calculator itself and agrees with it.

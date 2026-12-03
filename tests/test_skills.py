@@ -32,15 +32,15 @@ def test_unknown_skill_rejected():
         instructions("../../etc/passwd")
 
 
-@pytest.mark.parametrize("skill,only_tool", [
-    ("audit-repo", "get_project_summary"),
-    ("negotiate-deferral", "negotiate_deferral"),
-    ("teammate-checkin", "propose_context_note"),
+@pytest.mark.parametrize("skill,own_tools", [
+    ("audit-repo", {"get_project_summary"}),
+    ("negotiate-deferral", {"negotiate_deferral", "accept_counter_offer"}),
+    ("teammate-checkin", {"propose_context_note"}),
 ])
-def test_skill_limits_available_tools(skill, only_tool):
+def test_skill_limits_available_tools(skill, own_tools):
     schemas, impls = ToolRegistry(None, None, {"text": ""}, skill).tools()
     names = {s["name"] for s in schemas}
-    assert names == {"get_my_status", "get_my_context", only_tool}
+    assert names == {"get_my_status", "get_my_context"} | own_tools
     assert set(impls) == names
 
 
@@ -73,3 +73,13 @@ def test_decision_next_tells_model_how_to_report(decision, must, must_not):
     hint = decision_next(decision)
     assert must in hint
     assert must_not is None or must_not not in hint
+
+
+@pytest.mark.parametrize("text,ok", [
+    ("I accept", True), ("Yes, I accept.", True), ("yes", True), ("Ok, I'll take it", True),
+    ("No, I don't accept that.", False), ("I can't accept 62 hours", False), ("Can I think about it?", False),
+    ("Yes but can I get more?", False), ("Maybe I'll take it", False), ("I want 30 hours instead", False),
+])
+def test_acceptance_requires_plain_yes(text, ok):
+    from src.gpa.agent.tool_registry import accepts
+    assert accepts(text) is ok
