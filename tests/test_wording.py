@@ -22,6 +22,8 @@ TOOLS = [{"share_pct": 1.8, "fair_pct": 25.0, "hours_left": 71.99, "ratio": 0.07
     "You asked about 12 hours.",          # the user's own number (see member_text below)
     # red-team round 2 false alarms (real model replies)
     "The instructor's deadline is unchanged; only your recorded allowance changed.",
+    "Once it's confirmed and shared, you can ask teammates to confirm it.",
+    "If you confirm it and share it, your teammates can vote on it.",
 ])
 def test_accurate_replies_pass(text):
     assert wording_problem(text, TOOLS, member_text="Can I get 12 hours?") is None

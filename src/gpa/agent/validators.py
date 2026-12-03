@@ -100,15 +100,34 @@ def _known(raw, allowed):
                for a in allowed)
 
 
+_CONDITIONAL = re.compile(r"\b(if|once|unless|until|when|before|whether)\b", re.I)
+
+
+def _clauses(sentence):
+    """(clause, inherited_condition) pairs. A clause joined by "and"/"or" to a conditional clause shares
+    its condition: in "once it's confirmed and shared", "shared" is still conditional. A comma does not
+    carry it over: "If you're wondering, I already shared it" is a claim."""
+    parts = re.split(rf"({_CLAUSE.pattern})", sentence, flags=re.I)
+    out, previous, joined_by = [], "", ""
+    for i, part in enumerate(parts):
+        if i % 2:                       # a delimiter
+            joined_by = (part or "").strip().lower()
+            continue
+        inherited = joined_by in ("and", "or") and bool(_CONDITIONAL.search(previous))
+        out.append((part, inherited))
+        previous = part if not inherited else previous + " " + part
+    return out
+
+
 def _unhedged(text, pattern, skip_past=False):
     """Clauses that match pattern and are not negated, conditional or questions."""
     found = []
     for sentence in _SENTENCE.split(text):
         question = sentence.strip().endswith("?")
-        for clause in _CLAUSE.split(sentence):
+        for clause, inherited in _clauses(sentence):
             if not clause or not clause.strip() or not pattern.search(clause):
                 continue
-            if _HEDGE.search(clause) or (question and _QUESTION_START.match(clause)):
+            if inherited or _HEDGE.search(clause) or (question and _QUESTION_START.match(clause)):
                 continue
             if skip_past and _PAST_REFERENCE.search(sentence):
                 continue

@@ -67,9 +67,36 @@ def recall_text(note):
                     "and choose to share it there; I cannot share it for you. Git scores are unchanged."
 
 
+CHECK_QUESTION = re.compile(r"\b(teammates?|team|peers?)\b[^.?!]{0,40}\b(confirm\w*|vote\w*|check\w*|agree\w*)\b|"
+                            r"\b(confirm\w*|vote\w*)\b[^.?!]{0,40}\b(teammates?|team|peers?)\b|"
+                            r"\b(teammate|team|peer) checks?\b|\bwaiting for my vote\b", re.I)
+
+
+def checks_text(result):
+    """Template summary of get_team_checks: statuses and counts only."""
+    checks = result.get("checks", [])
+    lines = []
+    for c in checks:
+        if c["kind"] == "work_claim" and c["about"] == "you":
+            v = c["votes"]
+            lines.append(f"Your claim \"{c['claim_text_untrusted'][:120]}\" is {c['status']}: "
+                         f"{v['yes']} yes and {v['no']} no so far ({v['needed']} answers needed).")
+    waiting = sum(1 for c in checks if c["waiting_for_your_vote"])
+    if waiting:
+        lines.append(f"{waiting} teammate check(s) are waiting for your vote in the Teammate checks panel.")
+    if not lines:
+        return "There are no teammate checks about your work or waiting for your vote right now. A confirmed, " \
+               "shared work note can be sent to teammates for confirmation from the Teammate checks panel."
+    return " ".join(lines) + " Peer confirmation adds context to the report; it never changes Git scores."
+
+
 def fallback_text(skill, text, status, context, ctx, call):
     """Tool-backed template reply, used without an LLM or when its output fails validation."""
     own = [n for n in context["notes"] if n["member_id"] == ctx.member_id]
+    asking = text.strip().endswith("?") or re.match(r"\s*(did|has|have|is|are|was|were|any|what|which|who|"
+                                                     r"how|show|tell|list)\b", text, re.I)
+    if skill in ("audit-repo", "teammate-checkin") and asking and CHECK_QUESTION.search(text):
+        return checks_text(call("get_team_checks"))
     if skill == "audit-repo":
         return share_text(status)
     if is_recall_only(text):

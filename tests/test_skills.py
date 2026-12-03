@@ -33,9 +33,9 @@ def test_unknown_skill_rejected():
 
 
 @pytest.mark.parametrize("skill,own_tools", [
-    ("audit-repo", {"get_project_summary"}),
+    ("audit-repo", {"get_project_summary", "get_team_checks"}),
     ("negotiate-deferral", {"negotiate_deferral", "accept_counter_offer"}),
-    ("teammate-checkin", {"propose_context_note"}),
+    ("teammate-checkin", {"propose_context_note", "get_team_checks"}),
 ])
 def test_skill_limits_available_tools(skill, own_tools):
     schemas, impls = ToolRegistry(None, None, {"text": ""}, skill).tools()
@@ -83,3 +83,10 @@ def test_decision_next_tells_model_how_to_report(decision, must, must_not):
 def test_acceptance_requires_plain_yes(text, ok):
     from src.gpa.agent.tool_registry import accepts
     assert accepts(text) is ok
+
+
+@pytest.mark.parametrize("skill", ["audit-repo", "teammate-checkin", "negotiate-deferral"])
+def test_agent_has_no_way_to_vote_or_open_checks(skill):
+    schemas, _ = ToolRegistry(None, None, {"text": ""}, skill).tools()
+    for name in (s["name"] for s in schemas):
+        assert not any(word in name for word in ("vote", "simulate", "open_check", "approve", "deliver"))
