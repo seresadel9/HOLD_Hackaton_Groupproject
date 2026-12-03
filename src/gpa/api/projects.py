@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 from src.gpa.api.auth import scoped, coordinator
-from src.gpa.contracts import AnalysisInput, ContextConfirmation
+from src.gpa.contracts import AnalysisInput, ClaimCheckInput, ContextConfirmation, VoteInput
 from src.gpa.models import Project, MemberStats, CommitScore
+from src.gpa.services import peer_checks
 from src.gpa.services.analysis import analyze
 from src.gpa.tools.report import generate_report
 
@@ -56,10 +57,57 @@ def report(project_id: str, request: Request):
     )
     notes = store.notes(ctx, shared_only=True)
     if notes:
+        confirmed = {c["id"] for c in store.peer_checks(ctx, "confirmed") if c["kind"] == "work_claim"}
+        by_note = {}
+        for c in store.peer_checks(ctx):
+            if c["kind"] == "work_claim":
+                by_note[store.peer_check(ctx, c["id"])["facts"].get("note_id")] = c
         text += "\n## Confirmed, Explicitly Shared Context\n\n"
         for n in notes:
             # Escape Markdown syntax so a note cannot impersonate report sections.
             quoted = n["summary"].replace("\n", "\n> ")
-            text += f"Member {n['member_id']} (self-reported; source {n['source_id']}):\n\n> {quoted}\n\n"
+            check = by_note.get(n["id"])
+            if check and check["id"] in confirmed:
+                label = f"self-reported, peer-confirmed {check['votes']['yes']}-{check['votes']['no']}"
+                if check["votes"]["simulated"]:
+                    label += ", includes simulated sandbox votes"
+            elif check:
+                label = f"self-reported; teammate check {check['status']}"
+            else:
+                label = "self-reported"
+            text += f"Member {n['member_id']} ({label}; source {n['source_id']}):\n\n> {quoted}\n\n"
     text += "\nExternal instructor delivery is disabled. Context does not alter Git scores.\n"
     return PlainTextResponse(text, headers={"Content-Disposition": 'attachment; filename="fairshare-report.md"'})
+
+
+# ---- Teammate checks ---------------------------------------------------------------
+# Vote counts are shown, never who voted which way. Voting is a UI action only.
+
+@router.get("/projects/{project_id}/checks")
+def list_checks(project_id: str, request: Request, status: str | None = None):
+    ctx = scoped(request, project_id)
+    if status not in (None, "open", "confirmed", "rejected", "expired"):
+        status = None
+    return {"checks": peer_checks.list_checks(request.app.state.store, ctx, status)}
+
+
+@router.post("/projects/{project_id}/checks", status_code=201)
+def ask_team(project_id: str, body: ClaimCheckInput, request: Request):
+    """A member asks teammates to confirm their own confirmed-and-shared note."""
+    ctx = scoped(request, project_id)
+    store = request.app.state.store
+    cid = peer_checks.open_claim_check(store, ctx, body.note_id)
+    return {"check": peer_checks._public(store.peer_check(ctx, cid))}
+
+
+@router.post("/projects/{project_id}/checks/{check_id}/votes")
+def cast_vote(project_id: str, check_id: str, body: VoteInput, request: Request):
+    ctx = scoped(request, project_id)
+    return peer_checks.vote(request.app.state.store, ctx, check_id, body.vote)
+
+
+@router.post("/projects/{project_id}/checks/{check_id}/simulate")
+def simulate_teammate_vote(project_id: str, check_id: str, body: VoteInput, request: Request):
+    """Sandbox only: one synthetic teammate votes, stored and shown as simulated."""
+    ctx = scoped(request, project_id)
+    return peer_checks.simulate_vote(request.app.state.store, ctx, check_id, body.vote)

@@ -1,0 +1,167 @@
+"""Teammate checks (peer votes before nudges / for self-reported work).  Owner: A."""
+import secrets
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from src.gpa import config
+from src.gpa.api.main import create_app
+from src.gpa.storage.repository import digest
+
+
+@pytest.fixture
+def app(tmp_path):
+    application = create_app(str(tmp_path / "t.sqlite3"), start_worker=False)
+    with TestClient(application) as client:
+        yield client
+
+
+def sandbox(client):
+    s = client.post("/sandbox/sessions").json()
+    return s["project_id"], {"Authorization": f"Bearer {s['token']}"}, s["member_id"]
+
+
+def add_member_session(client, project_id, member_id, mode="live", role="member"):
+    """A second person in the same project (as C's enrollment would create)."""
+    token = secrets.token_urlsafe(32)
+    with client.app.state.store.db.transaction() as con:
+        con.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?)",
+                    (digest(token), project_id, member_id, role, mode, time.time() + 3600))
+    return {"Authorization": f"Bearer {token}"}
+
+
+def analysed_freerider(client):
+    pid, auth, me = sandbox(client)
+    snap = client.post(f"/projects/{pid}/analysis", json={"fixture": "freerider"}, headers=auth).json()
+    assert snap["peer_checks_opened"] == 1
+    check = client.get(f"/projects/{pid}/checks", headers=auth).json()["checks"][0]
+    return pid, auth, me, check
+
+
+def test_analysis_opens_a_nudge_check_instead_of_proposing(app):
+    pid, auth, me, check = analysed_freerider(app)
+    assert check["kind"] == "nudge" and check["status"] == "open"
+    # In the freerider sandbox the visitor *is* the flagged member: no voting on yourself.
+    assert check["subject_member_id"] == me and check["can_vote"] is False
+    with app.app.state.store.db.connect() as con:
+        assert con.execute("SELECT count(*) FROM actions WHERE project_id=?", (pid,)).fetchone()[0] == 0
+
+
+def test_cannot_vote_on_a_check_about_yourself(app):
+    pid, auth, me, check = analysed_freerider(app)
+    r = app.post(f"/projects/{pid}/checks/{check['id']}/votes", json={"vote": True}, headers=auth)
+    assert r.status_code == 403
+
+
+def test_two_simulated_yes_votes_confirm_and_draft_a_pending_nudge(app):
+    pid, auth, me, check = analysed_freerider(app)
+    first = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth).json()
+    assert first["decided"] is None and first["check"]["votes"]["yes"] == 1
+    second = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth).json()
+    assert second["decided"] == "confirmed"
+    assert second["check"]["votes"] == {"yes": 2, "no": 0, "simulated": 2, "needed": 2}
+    action_id = second["outbox_action_id"]
+    assert action_id
+    with app.app.state.store.db.connect() as con:
+        action = dict(con.execute("SELECT * FROM actions WHERE id=?", (action_id,)).fetchone())
+    # Drafted only: still needs the coordinator's approval, and sandbox is mock-only.
+    assert action["status"] == "pending" and action["channel"] == "mock" and action["member_id"] == me
+    third = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
+    assert third.status_code == 409
+
+
+def test_majority_no_rejects_and_drafts_nothing(app):
+    pid, auth, me, check = analysed_freerider(app)
+    app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": False}, headers=auth)
+    result = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": False}, headers=auth).json()
+    assert result["decided"] == "rejected" and result["outbox_action_id"] is None
+    with app.app.state.store.db.connect() as con:
+        assert con.execute("SELECT count(*) FROM actions WHERE project_id=?", (pid,)).fetchone()[0] == 0
+
+
+def test_real_teammate_votes_once_and_never_sees_who_voted(app):
+    pid, auth, me, check = analysed_freerider(app)
+    alice = add_member_session(app, pid, "m1")
+    r = app.post(f"/projects/{pid}/checks/{check['id']}/votes", json={"vote": True}, headers=alice)
+    assert r.status_code == 200 and r.json()["check"]["my_vote"] is True
+    again = app.post(f"/projects/{pid}/checks/{check['id']}/votes", json={"vote": False}, headers=alice)
+    assert again.status_code == 409
+    listed = app.get(f"/projects/{pid}/checks", headers=alice).json()["checks"][0]
+    assert listed["can_vote"] is False
+    assert "voters" not in listed and set(listed["votes"]) == {"yes", "no", "simulated", "needed"}
+
+
+def test_simulated_votes_are_refused_outside_the_sandbox(app):
+    pid, auth, me, check = analysed_freerider(app)
+    live_coordinator = add_member_session(app, pid, "m1", mode="live", role="coordinator")
+    r = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=live_coordinator)
+    assert r.status_code == 403
+
+
+def test_checks_of_another_project_are_invisible(app):
+    pid, auth, me, check = analysed_freerider(app)
+    other_pid, other_auth, _ = sandbox(app)
+    assert app.get(f"/projects/{pid}/checks", headers=other_auth).status_code == 404
+    r = app.post(f"/projects/{other_pid}/checks/{check['id']}/votes", json={"vote": True}, headers=other_auth)
+    assert r.status_code == 404
+
+
+def test_reanalysis_is_idempotent_and_expires_checks_for_members_who_caught_up(app):
+    pid, auth, me, check = analysed_freerider(app)
+    app.post(f"/projects/{pid}/analysis", json={"fixture": "freerider"}, headers=auth)
+    assert len(app.get(f"/projects/{pid}/checks", headers=auth).json()["checks"]) == 1
+    app.post(f"/projects/{pid}/analysis", json={"fixture": "even_4"}, headers=auth)
+    statuses = [c["status"] for c in app.get(f"/projects/{pid}/checks", headers=auth).json()["checks"]]
+    assert statuses == ["expired"]
+
+
+def test_open_checks_expire_after_timeout(app):
+    pid, auth, me, check = analysed_freerider(app)
+    with app.app.state.store.db.transaction() as con:
+        con.execute("UPDATE peer_checks SET created=? WHERE id=?",
+                    (time.time() - config.PEER_TIMEOUT_HOURS * 3600 - 1, check["id"]))
+    assert app.get(f"/projects/{pid}/checks", headers=auth).json()["checks"][0]["status"] == "expired"
+    r = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
+    assert r.status_code == 409
+
+
+def _note(app, pid, member_id, confirmed, shared):
+    store = app.app.state.store
+    nid = "ab" * 16
+    with store.db.transaction() as con:
+        con.execute("INSERT INTO notes(id,project_id,member_id,source_id,summary,category,confirmed,shared,created) "
+                    "VALUES (?,?,?,?,?,?,?,?,?)",
+                    (nid, pid, member_id, "msg1", "I built the slides and ran the user interviews.",
+                     "off_git_work", int(confirmed), int(shared), time.time()))
+    return nid
+
+
+def test_private_note_cannot_become_a_team_check(app):
+    pid, auth, me = sandbox(app)
+    nid = _note(app, pid, me, confirmed=True, shared=False)
+    r = app.post(f"/projects/{pid}/checks", json={"note_id": nid}, headers=auth)
+    assert r.status_code == 409
+    assert app.get(f"/projects/{pid}/checks", headers=auth).json()["checks"] == []
+
+
+def test_peer_confirmed_claim_is_labelled_in_report_without_changing_scores(app):
+    pid, auth, me = sandbox(app)
+    app.post(f"/projects/{pid}/analysis", json={"fixture": "freerider"}, headers=auth)
+    before = app.get(f"/projects/{pid}", headers=auth).json()["snapshot"]["stats"]
+    nid = _note(app, pid, me, confirmed=True, shared=True)
+    check = app.post(f"/projects/{pid}/checks", json={"note_id": nid}, headers=auth).json()["check"]
+    assert check["kind"] == "work_claim" and check["subject_member_id"] == me
+    for _ in range(2):
+        app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
+    report = app.get(f"/projects/{pid}/report", headers=auth).text
+    assert "peer-confirmed 2-0" in report and "simulated" in report
+    after = app.get(f"/projects/{pid}", headers=auth).json()["snapshot"]["stats"]
+    assert before == after
+
+
+def test_reset_clears_checks(app):
+    pid, auth, me, check = analysed_freerider(app)
+    app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
+    assert app.post("/sandbox/reset", headers=auth).status_code == 200
+    assert app.get(f"/projects/{pid}/checks", headers=auth).json()["checks"] == []

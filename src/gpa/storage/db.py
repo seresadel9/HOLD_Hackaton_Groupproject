@@ -50,7 +50,22 @@ CREATE TABLE IF NOT EXISTS bindings (
  last_inbound REAL NOT NULL DEFAULT 0, PRIMARY KEY(channel, address),
  UNIQUE(project_id, member_id, channel)
 );
+CREATE TABLE IF NOT EXISTS peer_checks (
+ id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+ subject_member_id TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('nudge','work_claim')),
+ source_id TEXT NOT NULL, question TEXT NOT NULL, facts TEXT NOT NULL DEFAULT '{}',
+ status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','confirmed','rejected','expired')),
+ created REAL NOT NULL, decided_at REAL,
+ UNIQUE(project_id, subject_member_id, kind, source_id)
+);
+CREATE TABLE IF NOT EXISTS peer_votes (
+ check_id TEXT NOT NULL REFERENCES peer_checks(id), project_id TEXT NOT NULL,
+ voter_member_id TEXT NOT NULL, vote INTEGER NOT NULL CHECK(vote IN (0,1)),
+ simulated INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL,
+ PRIMARY KEY(check_id, voter_member_id)
+);
 CREATE INDEX IF NOT EXISTS message_queue ON messages(state, created);
+CREATE INDEX IF NOT EXISTS peer_check_scope ON peer_checks(project_id, status);
 CREATE INDEX IF NOT EXISTS note_scope ON notes(project_id, member_id);
 """
 

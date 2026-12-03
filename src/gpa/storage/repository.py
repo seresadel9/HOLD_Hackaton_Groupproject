@@ -117,7 +117,7 @@ class Repository:
             raise ServiceError("Only sandbox projects can be reset.", 403)
         with self.db.transaction() as con:
             self._idle(con, ctx)
-            for table in ("messages", "notes", "traces", "decisions", "actions"):
+            for table in ("messages", "notes", "traces", "decisions", "actions", "peer_votes", "peer_checks"):
                 con.execute(f"DELETE FROM {table} WHERE project_id=?", (ctx.project_id,))
             con.execute("UPDATE projects SET data=?,snapshot='{}' WHERE id=?",
                         (json.dumps(data), ctx.project_id))
@@ -263,3 +263,163 @@ class Repository:
             row = con.execute("SELECT * FROM bindings WHERE channel=? AND address=?",
                               (channel, address)).fetchone()
         return dict(row) if row else None
+
+    # ---- Peer checks: teammates confirm a nudge or a self-reported claim -------------
+    # Rules live here, in the data layer, so no route or LLM tool can skip them:
+    # one vote per person (primary key), never about yourself, project-scoped,
+    # and the decision is computed in code from the vote counts.
+
+    @staticmethod
+    def _expire_checks(con, project_id):
+        cutoff = time.time() - config.PEER_TIMEOUT_HOURS * 3600
+        con.execute("UPDATE peer_checks SET status='expired', decided_at=? "
+                    "WHERE project_id=? AND status='open' AND created<?",
+                    (time.time(), project_id, cutoff))
+
+    def open_peer_check(self, ctx, subject_member_id, kind, source_id, question, facts=None):
+        """Create a check, or return the existing one for the same subject/kind/source."""
+        with self.db.transaction() as con:
+            existing = con.execute(
+                "SELECT id FROM peer_checks WHERE project_id=? AND subject_member_id=? AND kind=? AND source_id=?",
+                (ctx.project_id, subject_member_id, kind, source_id)).fetchone()
+            if existing:
+                return existing["id"]
+            open_count = con.execute("SELECT count(*) FROM peer_checks WHERE project_id=? AND status='open'",
+                                     (ctx.project_id,)).fetchone()[0]
+            if open_count >= config.PEER_OPEN_CHECKS:
+                raise ServiceError("Too many open teammate checks. Resolve some first.", 429)
+            cid = uid()
+            con.execute("INSERT INTO peer_checks(id,project_id,subject_member_id,kind,source_id,question,facts,created) "
+                        "VALUES (?,?,?,?,?,?,?,?)",
+                        (cid, ctx.project_id, subject_member_id, kind, source_id, question,
+                         json.dumps(facts or {}), time.time()))
+        return cid
+
+    def expire_open_nudge_checks(self, ctx, keep_subjects):
+        """A fresh analysis supersedes open nudge checks for members no longer behind."""
+        with self.db.transaction() as con:
+            rows = con.execute("SELECT id, subject_member_id FROM peer_checks "
+                               "WHERE project_id=? AND kind='nudge' AND status='open'",
+                               (ctx.project_id,)).fetchall()
+            for row in rows:
+                if row["subject_member_id"] not in keep_subjects:
+                    con.execute("UPDATE peer_checks SET status='expired', decided_at=? WHERE id=?",
+                                (time.time(), row["id"]))
+
+    def _check_view(self, con, row, viewer_id, eligible):
+        votes = con.execute("SELECT voter_member_id, vote, simulated FROM peer_votes WHERE check_id=?",
+                            (row["id"],)).fetchall()
+        yes = sum(v["vote"] for v in votes)
+        mine = next((bool(v["vote"]) for v in votes if v["voter_member_id"] == viewer_id), None)
+        return {
+            "id": row["id"], "kind": row["kind"], "subject_member_id": row["subject_member_id"],
+            "question": row["question"], "status": row["status"], "created": row["created"],
+            "decided_at": row["decided_at"],
+            # Counts only: who voted which way is never revealed to teammates.
+            "votes": {"yes": yes, "no": len(votes) - yes, "simulated": sum(v["simulated"] for v in votes),
+                      "needed": min(config.PEER_MIN_RESPONSES, len(eligible))},
+            "my_vote": mine,
+            "can_vote": row["status"] == "open" and mine is None and viewer_id in eligible,
+        }
+
+    @staticmethod
+    def _member_ids(con, project_id):
+        row = con.execute("SELECT data FROM projects WHERE id=?", (project_id,)).fetchone()
+        if not row:
+            raise ServiceError("Project not found.", 404)
+        return [m["id"] for m in json.loads(row["data"])["members"]]
+
+    def peer_checks(self, ctx, status=None):
+        with self.db.transaction() as con:
+            self._expire_checks(con, ctx.project_id)
+            members = self._member_ids(con, ctx.project_id)
+            query = "SELECT * FROM peer_checks WHERE project_id=?"
+            args = [ctx.project_id]
+            if status:
+                query += " AND status=?"
+                args.append(status)
+            rows = con.execute(query + " ORDER BY created", args).fetchall()
+            return [self._check_view(con, r, ctx.member_id,
+                                     [m for m in members if m != r["subject_member_id"]]) for r in rows]
+
+    def peer_check(self, ctx, check_id):
+        with self.db.transaction() as con:
+            self._expire_checks(con, ctx.project_id)
+            row = con.execute("SELECT * FROM peer_checks WHERE id=? AND project_id=?",
+                              (check_id, ctx.project_id)).fetchone()
+            if not row:
+                raise ServiceError("Check not found.", 404)
+            members = self._member_ids(con, ctx.project_id)
+            view = self._check_view(con, row, ctx.member_id,
+                                    [m for m in members if m != row["subject_member_id"]])
+            view["facts"] = json.loads(row["facts"])
+            return view
+
+    def cast_vote(self, ctx, check_id, vote, voter_member_id=None, simulated=False):
+        """Record one vote and settle the check atomically.
+
+        Returns (view, newly_decided_status_or_None). voter_member_id differs from the
+        caller only for sandbox-simulated teammates; callers must enforce that."""
+        voter = voter_member_id or ctx.member_id
+        with self.db.transaction() as con:
+            self._expire_checks(con, ctx.project_id)
+            row = con.execute("SELECT * FROM peer_checks WHERE id=? AND project_id=?",
+                              (check_id, ctx.project_id)).fetchone()
+            if not row:
+                raise ServiceError("Check not found.", 404)
+            if row["status"] != "open":
+                raise ServiceError(f"This check is already {row['status']}.", 409)
+            members = self._member_ids(con, ctx.project_id)
+            if voter not in members:
+                raise ServiceError("Only project members can vote.", 403)
+            if voter == row["subject_member_id"]:
+                raise ServiceError("You cannot vote on a check about yourself.", 403)
+            if con.execute("SELECT 1 FROM peer_votes WHERE check_id=? AND voter_member_id=?",
+                           (check_id, voter)).fetchone():
+                raise ServiceError("You have already voted on this check.", 409)
+            con.execute("INSERT INTO peer_votes VALUES (?,?,?,?,?,?)",
+                        (check_id, ctx.project_id, voter, int(bool(vote)), int(simulated), time.time()))
+            eligible = [m for m in members if m != row["subject_member_id"]]
+            decided = self._settle(con, row["id"], eligible)
+            view = self._check_view(con, con.execute("SELECT * FROM peer_checks WHERE id=?",
+                                                     (check_id,)).fetchone(), ctx.member_id, eligible)
+            view["facts"] = json.loads(row["facts"])
+            return view, decided
+
+    @staticmethod
+    def _settle(con, check_id, eligible):
+        votes = [v["vote"] for v in con.execute("SELECT vote FROM peer_votes WHERE check_id=?", (check_id,))]
+        needed = min(config.PEER_MIN_RESPONSES, len(eligible))
+        yes, no = sum(votes), len(votes) - sum(votes)
+        status = None
+        if len(votes) >= needed and yes != no:
+            status = "confirmed" if yes > no else "rejected"
+        elif len(votes) >= len(eligible):
+            # Everyone voted and it is a tie: no majority, so nothing is sent.
+            status = "rejected"
+        if status:
+            con.execute("UPDATE peer_checks SET status=?, decided_at=? WHERE id=? AND status='open'",
+                        (status, time.time(), check_id))
+        return status
+
+    def next_simulated_voter(self, ctx, check_id):
+        """A synthetic teammate who may still vote (sandbox demo only)."""
+        with self.db.connect() as con:
+            row = con.execute("SELECT subject_member_id FROM peer_checks WHERE id=? AND project_id=?",
+                              (check_id, ctx.project_id)).fetchone()
+            if not row:
+                raise ServiceError("Check not found.", 404)
+            voted = {v["voter_member_id"] for v in con.execute(
+                "SELECT voter_member_id FROM peer_votes WHERE check_id=?", (check_id,))}
+            for mid in self._member_ids(con, ctx.project_id):
+                if mid not in voted and mid not in (row["subject_member_id"], ctx.member_id):
+                    return mid
+        raise ServiceError("No simulated teammate is left to vote on this check.", 409)
+
+    def note_for_claim(self, ctx, note_id):
+        with self.db.connect() as con:
+            row = con.execute("SELECT * FROM notes WHERE id=? AND project_id=? AND member_id=?",
+                              (note_id, ctx.project_id, ctx.member_id)).fetchone()
+        if not row:
+            raise ServiceError("Note not found.", 404)
+        return dict(row)

@@ -12,6 +12,7 @@ import httpx
 from src.gpa import config
 from src.gpa.models import Commit, FileChange, Member, Project, RepoActivity, Review
 from src.gpa.storage.repository import ServiceError
+from src.gpa.services.peer_checks import open_nudge_checks
 from src.gpa.tools.deadline import check_deadline
 from src.gpa.tools.identities import merge_identities
 from src.gpa.tools.nudges import nudge_decision
@@ -186,6 +187,12 @@ def analyze(store, ctx, request):
                           "Author matching and equal shares should be reviewed by the coordinator.",
         }
         store.finish_analysis(ctx, project.model_dump(mode="json"), snapshot)
+        # Teammates confirm before any nudge is drafted (see services/peer_checks.py).
+        try:
+            snapshot["peer_checks_opened"] = len(open_nudge_checks(store, ctx, members, stats, deadline))
+        except ServiceError:
+            # The saved analysis stays valid even if the open-check limit is reached.
+            snapshot["peer_checks_opened"] = 0
         store.trace(ctx, {"skill": "audit-repo", "mode": "deterministic", "steps": [
             {"tool": "fetch_repo_activity", "transport": "local",
              "output": {"commits": len(scores), "truncated": activity.truncated}},

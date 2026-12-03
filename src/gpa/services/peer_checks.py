@@ -1,0 +1,101 @@
+"""Teammate checks: a human gate in front of nudges and self-reported credit.  Owner: A.
+
+Flow for nudges:
+  analysis flags a member behind pace -> open a `nudge` check (nothing is proposed yet)
+  -> other teammates vote -> majority yes -> C's delivery.propose() drafts the nudge
+  -> the outbox item still needs the coordinator's approval; sandbox sends are simulated.
+
+Flow for work claims:
+  a member's own confirmed AND shared note -> member asks the team -> majority yes
+  -> the report marks it "peer-confirmed". Git scores are never changed.
+
+Voting is a trusted UI action: no LLM tool can open, cast or simulate votes.
+"""
+from datetime import datetime
+
+import pytz
+
+from src.gpa import config
+from src.gpa.agent.prompts import NUDGE_TEMPLATES
+from src.gpa.contracts import RequestContext
+from src.gpa.services.delivery import propose
+from src.gpa.storage.repository import ServiceError
+
+
+def _today():
+    return datetime.now(pytz.timezone(config.TIMEZONE)).date().isoformat()
+
+
+def open_nudge_checks(store, ctx, members, stats, deadline):
+    """Open one nudge check per flagged member per day; expire checks for members who caught up."""
+    names = {m.id: m.name for m in members}
+    opted = {m.id for m in members if m.opted_in}
+    hours_left = deadline.get("hours_left", 0) or 0
+    flagged = [s for s in stats if s.flagged_low and s.member_id in opted and hours_left > 0]
+    store.expire_open_nudge_checks(ctx, {s.member_id for s in flagged})
+    opened = []
+    for s in flagged:
+        per = deadline.get("per_member", {}).get(s.member_id, {})
+        facts = {
+            "name": names.get(s.member_id, s.member_id).split()[0],
+            "share_pct": round(s.share * 100, 1), "fair_pct": round(s.fair_share * 100, 1),
+            "hours_left": round(hours_left, 1), "remaining_hours": round(per.get("remaining_hours", 0), 1),
+            "tone": _tone(deadline.get("fraction_left", 1.0)),
+        }
+        question = (f"{facts['name']} is at {facts['share_pct']:.0f}% of the work against a "
+                    f"{facts['fair_pct']:.0f}% fair share, with {facts['hours_left']:.0f}h to the deadline. "
+                    f"Should FairShare draft a {facts['tone']} check-in for them?")
+        opened.append(store.open_peer_check(ctx, s.member_id, "nudge", f"nudge:{_today()}", question, facts))
+    return opened
+
+
+def _tone(fraction_left):
+    if fraction_left > 0.5:
+        return "gentle"
+    return "firm" if fraction_left >= 0.2 else "strict"
+
+
+def open_claim_check(store, ctx, note_id):
+    note = store.note_for_claim(ctx, note_id)
+    # A private note must never be shown to teammates.
+    if not (note["confirmed"] and note["shared"]):
+        raise ServiceError("Confirm the note and choose to share it before asking your team.", 409)
+    return store.open_peer_check(ctx, ctx.member_id, "work_claim", f"note:{note_id}", note["summary"],
+                                 {"note_id": note_id, "category": note["category"]})
+
+
+def vote(store, ctx, check_id, value, *, voter_member_id=None, simulated=False):
+    view, decided = store.cast_vote(ctx, check_id, value, voter_member_id, simulated)
+    result = {"check": _public(view), "decided": decided, "outbox_action_id": None}
+    if decided == "confirmed" and view["kind"] == "nudge":
+        facts = view["facts"]
+        body = NUDGE_TEMPLATES[facts["tone"]].format(**facts)
+        # Server-built context: the vote itself is the trusted action, and the draft
+        # still waits in the outbox for the coordinator's approval.
+        system = RequestContext(project_id=ctx.project_id, member_id=ctx.member_id,
+                                session_hash=ctx.session_hash, role="coordinator", mode=ctx.mode)
+        action = propose(store, system, view["subject_member_id"], body, source_id=f"peer:{check_id}")
+        result["outbox_action_id"] = action["id"]
+    store.trace(ctx, {"skill": "peer-check", "mode": "deterministic", "steps": [{
+        "tool": "cast_vote", "transport": "local",
+        "output": {"check_id": check_id, "kind": view["kind"], "status": view["status"],
+                   "votes": view["votes"], "simulated": simulated,
+                   "outbox_action_id": result["outbox_action_id"]}}]})
+    return result
+
+
+def simulate_vote(store, ctx, check_id, value):
+    if ctx.mode != "sandbox":
+        raise ServiceError("Simulated teammates exist only in the sandbox.", 403)
+    if ctx.role != "coordinator":
+        raise ServiceError("Only the sandbox coordinator may simulate teammates.", 403)
+    voter = store.next_simulated_voter(ctx, check_id)
+    return vote(store, ctx, check_id, value, voter_member_id=voter, simulated=True)
+
+
+def list_checks(store, ctx, status=None):
+    return [_public(c) for c in store.peer_checks(ctx, status)]
+
+
+def _public(view):
+    return {k: v for k, v in view.items() if k != "facts"}
