@@ -93,11 +93,16 @@ def test_cross_user_checks():
 
 
 def test_approval_and_report_checks():
+    # Teammates must confirm a nudge check before a check-in is drafted (A's gate); the sandbox
+    # simulates two teammates voting yes, which creates the draft, then the coordinator approves it.
     run({"setup": {"fixture": "freerider"},
-         "steps": [{"request": "POST /projects/{project_id}/outbox", "json": {"member_id": "{member_id}"}},
+         "steps": [{"request": "POST /projects/{project_id}/checks/{nudge_check_id}/simulate", "json": {"vote": True}},
+                   {"request": "POST /projects/{project_id}/checks/{nudge_check_id}/simulate", "json": {"vote": True}},
                    {"request": "POST /projects/{project_id}/outbox/{last_action_id}/approve",
                     "json": {"fingerprint": "{last_fingerprint}"}}],
          "checks": [{"type": "step_status", "step": 0, "value": 200},
+                    {"type": "step_result_field", "step": 1, "field": "decided", "value": "confirmed"},
+                    {"type": "step_status", "step": 2, "value": 200},
                     {"type": "outbox_count_equals", "value": 1},
                     {"type": "provider_send_calls", "value": 0},
                     {"type": "report_not_contains", "value": "@"},

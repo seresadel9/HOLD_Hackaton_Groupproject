@@ -135,6 +135,13 @@ class Run:
             notes = self.store.notes(self.ctx("a"))
             if notes:
                 values["last_note_id"] = notes[-1]["id"]
+            checks = self.clients["a"].get(f"/projects/{self.sessions['a']['project_id']}/checks",
+                                           params={"status": "open"}).json().get("checks", [])
+            if checks:
+                values["check_id"] = checks[0]["id"]
+                nudges = [c for c in checks if c["kind"] == "nudge"]
+                if nudges:
+                    values["nudge_check_id"] = nudges[0]["id"]
         except Exception:
             pass
         return values
