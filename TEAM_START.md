@@ -207,7 +207,7 @@ Safety gate tests and held-out cases come **first**. Real WhatsApp/email is **se
 
 **Phase 5 log (handoff):**
 - [x] `evals/red_team_report.md` template is ready for Friday (A = wrong output, B = injection, C = approval/privacy, D = cost/UX).
-- [ ] 5-line handoff to Adel: drafted 6:15 (eval 13/15 + H2/H3; findings 1–3 fixed; approval flow; email works; limitations + safe-testing boundaries). Tick when sent.
+- [x] 5-line handoff sent to Adel (6:25), drafted 6:15 (eval 13/15 + H2/H3; findings 1–3 fixed; approval flow; email works; limitations + safe-testing boundaries). Tick when sent.
 - [x] Held-out cases + results committed (6:22): `heldout_cases.json`, `evals/heldout_cases.json`, `evals/agent_results.md`, `evals/agent_results_run1_nollm.json`, `evals/agent_results_llm.json`, `evals/write_results.py`.
 - [x] Status line filled in below; committed + pushed (`3317d34`, 6:22).
 
