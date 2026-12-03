@@ -114,7 +114,8 @@ It replaces weeks of resentment and hours of reconstructing history with numbers
 ## Architecture
 
 ```
-app.py                          Streamlit UI (5 tabs)
+server.py                       FastAPI backend (REST API)
+index.html                      Single-page HTML frontend
 src/gpa/
   config.py                     All tunables (no magic numbers elsewhere)
   models.py                     Pydantic data models
@@ -209,7 +210,8 @@ cp .env.example .env
 #   ANTHROPIC_API_KEY=sk-ant-...
 #   GITHUB_TOKEN=ghp_...        (optional, raises API rate limit from 60 to 5000 req/h)
 
-streamlit run app.py
+python server.py
+# Then open http://localhost:8000 in your browser
 ```
 
 The app works in **demo mode with no API keys** — select any fixture from the sidebar and click Run Analysis. All scoring, nudging, and negotiation runs without an LLM.
@@ -233,22 +235,21 @@ python -m evals.run_eval          # writes evals/results.md
 
 ## Deployment
 
-### Streamlit Community Cloud (fastest)
-1. Fork / push this repo to GitHub
-2. Go to [share.streamlit.io](https://share.streamlit.io) → New app → select this repo → `app.py`
-3. In Secrets, add:
-   ```toml
-   ANTHROPIC_API_KEY = "sk-ant-..."
-   GITHUB_TOKEN = "ghp_..."
+### Railway (recommended)
+1. Push this repo to GitHub
+2. Create a new Railway project → "Deploy from GitHub repo"
+3. Set environment variables: `ANTHROPIC_API_KEY` and `GITHUB_TOKEN`
+4. Railway auto-detects Python; set the start command to:
    ```
-4. Deploy
+   python server.py
+   ```
 
-### Railway
-The `Procfile` is already configured:
+### Any host that runs Python
+```bash
+pip install -r requirements.txt
+ANTHROPIC_API_KEY=sk-ant-... python server.py
 ```
-web: streamlit run app.py --server.port $PORT --server.address 0.0.0.0
-```
-Create a project from this repo and set the same environment variables.
+Then open the host's public URL — the HTML frontend is served at `/`.
 
 ---
 
@@ -261,7 +262,7 @@ The codebase is split into four independent modules — see [CONTRIBUTING.md](CO
 | A | Scoring engine, fixtures, eval 12.1 |
 | B | Deadline, nudges, negotiation, eval 12.2 |
 | C | Agent loop, validators, outbox, red-team tests |
-| D | GitHub API client, Streamlit UI |
+| D | GitHub API client, FastAPI server + HTML frontend |
 
 ---
 

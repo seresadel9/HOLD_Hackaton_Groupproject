@@ -1,5 +1,7 @@
 # Team Contribution Guide
 
+For the upcoming four-person, 12-hour sprint, use [HACKATHON_BUILD_PLAN.md](HACKATHON_BUILD_PLAN.md) for file ownership, parallel handoffs, MVP gates, and public deployment. The ownership map below describes the original module split.
+
 This codebase is designed to be split across a team of 4. Each module is independent with clear interfaces and its own test file.
 
 ---
