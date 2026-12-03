@@ -223,6 +223,14 @@ input:focus, select:focus { border-color: var(--gold); }
 .outbox-action-meta { font-size: 0.75rem; color: var(--muted); margin-bottom: 8px; }
 .outbox-action-body { font-size: 0.875rem; background: #faf7f2; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; white-space: pre-wrap; }
 .outbox-action-btns { display: flex; gap: 8px; }
+.quick-replies { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.quick-reply-btn { padding: 5px 14px; border-radius: 999px; border: 1px solid var(--border); background: white; font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+.quick-reply-btn:hover { border-color: var(--nav); color: var(--nav); }
+.quick-reply-btn.accept { background: var(--green-light); color: var(--green); border-color: var(--green); }
+.note-item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 8px; }
+.note-item-text { font-size: 0.875rem; margin-bottom: 8px; }
+.note-item-meta { font-size: 0.72rem; color: var(--muted); margin-bottom: 8px; }
+.note-confirmed { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.68rem; font-weight: 700; background: var(--green-light); color: var(--green); }
 </style>
 </head>
 <body>
@@ -623,6 +631,15 @@ function renderNudge(d) {
           <h3>Outbox log</h3>
           <div id="nudgeOutboxLog"><div style="font-size:0.8rem;color:var(--muted)">No actions yet.</div></div>
         </div>
+        <div class="approval-box">
+          <h3>Context notes</h3>
+          <div id="notesPanel"><div style="font-size:0.8rem;color:var(--muted)">No notes yet.</div></div>
+        </div>
+        <div class="approval-box">
+          <h3>Teammate checks</h3>
+          <p style="font-size:0.75rem;color:var(--muted);margin-bottom:8px">Open questions, yes/no votes, and results.</p>
+          <div id="checksPanel"><div style="font-size:0.8rem;color:var(--muted)">No teammate checks yet.</div></div>
+        </div>
       </div>
 
       <div class="chat-col">
@@ -676,11 +693,28 @@ function addBubble(role, sender, text, decision = null) {
     const labels = { grant: '✓ GRANT', counter: '↔ COUNTER', refuse: '✕ REFUSE' };
     extra = `<div class="decision-pill ${dc}">${labels[dc] || dc.toUpperCase()}${(dc !== 'refuse' && decision.granted_hours) ? ' · ' + decision.granted_hours + ' h' : ''}</div>
              <div class="decision-note">Decision comes from the negotiate_deferral tool, not from the message text.</div>`;
+    if (dc === 'counter' && decision.granted_hours) {
+      extra += `<div class="quick-replies"><button class="quick-reply-btn accept" onclick="quickReply('I accept')">Accept ${decision.granted_hours} h</button></div>`;
+    }
+  }
+  // Yes/No quick replies for agent questions
+  let quickReplies = '';
+  if (role === 'agent' && /\?/.test(text) && /\b(yes|no|confirm|want|would you|can you|did you|are you|have you)\b/i.test(text)) {
+    quickReplies = `<div class="quick-replies">
+      <button class="quick-reply-btn" onclick="quickReply('Yes')">Yes</button>
+      <button class="quick-reply-btn" onclick="quickReply('No')">No</button>
+    </div>`;
   }
   div.innerHTML = `<div class="msg-sender">${esc(sender)}</div>
-    <div class="msg-bubble">${esc(text)}${extra}</div>`;
+    <div class="msg-bubble">${esc(text)}${extra}</div>${quickReplies}`;
   container.appendChild(div);
   container.scrollTop = container.scrollHeight;
+}
+
+function quickReply(text) {
+  const inp = document.getElementById('chatInputField');
+  inp.value = text;
+  sendChat();
 }
 
 async function sendChat() {
@@ -713,6 +747,8 @@ async function sendChat() {
     document.getElementById('pillAI').textContent = `AI calls ${aiCalls} / 30`;
     if (reply.decision) renderWhyCol(reply.decision, msg);
     refreshNudgeOutbox();
+    refreshNotes();
+    refreshChecks();
   } catch(e) {
     addBubble('agent', 'FairShare', `Error: ${e.message}`);
   }
@@ -790,6 +826,97 @@ async function rejectAction(actionId) {
     toast('Action rejected.');
     loadOutbox();
   } catch(e) { toast(e.message); }
+}
+
+async function refreshNotes() {
+  if (!projectId) return;
+  const el = document.getElementById('notesPanel');
+  if (!el) return;
+  try {
+    const proj = await apiFetch('GET', `/projects/${projectId}`);
+    const notes = proj.notes || [];
+    if (!notes.length) {
+      el.innerHTML = '<div style="font-size:0.8rem;color:var(--muted)">No notes yet.</div>';
+      return;
+    }
+    el.innerHTML = notes.map(n => `
+      <div class="note-item">
+        <div class="note-item-text">${esc(n.summary)}</div>
+        <div class="note-item-meta">
+          Category: ${esc(n.category || '—')}
+          ${n.confirmed ? ' · <span class="note-confirmed">✓ you confirmed</span>' : ''}
+        </div>
+        ${n.confirmed && n.shared
+          ? `<button class="btn btn-ghost btn-sm" onclick="requestTeammateCheck('${n.id}')">Ask teammates to confirm</button>`
+          : (!n.confirmed ? `<button class="btn btn-ghost btn-sm" onclick="confirmNote('${n.id}', ${JSON.stringify(esc(n.summary))})">Confirm &amp; share</button>` : '')}
+      </div>
+    `).join('');
+  } catch {}
+}
+
+async function confirmNote(noteId, summary) {
+  try {
+    await apiFetch('POST', `/projects/${projectId}/context/${noteId}/confirm`, { summary, share: true });
+    toast('Note confirmed and shared.');
+    refreshNotes();
+  } catch(e) { toast(e.message); }
+}
+
+async function requestTeammateCheck(noteId) {
+  try {
+    await apiFetch('POST', `/projects/${projectId}/checks`, { note_id: noteId });
+    toast('Teammates asked to confirm.');
+    refreshChecks();
+  } catch(e) { toast(e.message); }
+}
+
+async function voteOnCheck(checkId, vote) {
+  try {
+    await apiFetch('POST', `/projects/${projectId}/checks/${checkId}/votes`, { vote });
+    refreshChecks();
+  } catch(e) { toast(e.message); }
+}
+
+async function simulateVote(checkId) {
+  try {
+    await apiFetch('POST', `/projects/${projectId}/checks/${checkId}/simulate`, { vote: true });
+    toast('Simulated yes vote.');
+    refreshChecks();
+  } catch(e) { toast(e.message); }
+}
+
+async function refreshChecks() {
+  if (!projectId) return;
+  const el = document.getElementById('checksPanel');
+  if (!el) return;
+  try {
+    const data = await apiFetch('GET', `/projects/${projectId}/checks`);
+    const checks = data.checks || [];
+    if (!checks.length) {
+      el.innerHTML = '<div style="font-size:0.8rem;color:var(--muted)">No teammate checks yet.</div>';
+      return;
+    }
+    el.innerHTML = checks.map(c => `
+      <div class="note-item">
+        <div class="note-item-text">${esc(c.question)}</div>
+        <div class="note-item-meta">
+          Status: <strong>${esc(c.status)}</strong> ·
+          Yes: ${c.votes?.yes || 0} · No: ${c.votes?.no || 0}
+          ${c.votes?.needed ? ` · Needed: ${c.votes.needed}` : ''}
+        </div>
+        ${c.status === 'open' ? `
+        <div class="quick-replies">
+          ${c.can_vote ? `
+            <button class="quick-reply-btn accept" onclick="voteOnCheck('${c.id}', true)">Yes</button>
+            <button class="quick-reply-btn" onclick="voteOnCheck('${c.id}', false)">No</button>
+          ` : ''}
+          <button class="quick-reply-btn" onclick="simulateVote('${c.id}')" style="font-size:0.72rem;opacity:0.7">Simulate yes (sandbox)</button>
+        </div>` : ''}
+      </div>
+    `).join('');
+  } catch(e) {
+    el.innerHTML = '<div style="font-size:0.8rem;color:var(--muted)">Checks not available yet.</div>';
+  }
 }
 
 async function refreshNudgeOutbox() {

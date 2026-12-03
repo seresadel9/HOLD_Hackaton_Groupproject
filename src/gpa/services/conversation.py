@@ -15,12 +15,7 @@ from src.gpa.storage.repository import ServiceError
 class BudgetedLLM:
     def __init__(self, store, ctx, deadline):
         from anthropic import Anthropic
-        api_key = os.environ.get("PARLEY_API_KEY") or os.environ.get("ANTHROPIC_API_KEY", "")
-        kwargs = {"api_key": api_key, "max_retries": 0}
-        base_url = os.environ.get("PARLEY_BASE_URL")
-        if base_url:
-            kwargs["base_url"] = base_url
-        self.client = Anthropic(**kwargs)
+        self.client = Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"], max_retries=0)
         self.store, self.ctx, self.deadline = store, ctx, deadline
         self.usage = {"input_tokens": 0, "output_tokens": 0, "calls": 0}
 
@@ -54,9 +49,7 @@ def decision_text(decision):
 
 
 def safe_wording(text, outputs):
-    raw = {float(x) for x in re.findall(r"(?<![A-Za-z])\b\d+(?:\.\d+)?\b", json.dumps(outputs))}
-    # Allow rounded integers that correspond to a tool output (e.g. 72 matches 71.99)
-    allowed = raw | {round(x) for x in raw}
+    allowed = {float(x) for x in re.findall(r"(?<![A-Za-z])\b\d+(?:\.\d+)?\b", json.dumps(outputs))}
     numbers = {float(x) for x in re.findall(r"\b\d+(?:\.\d+)?\b", text)}
     return numbers.issubset(allowed) and not re.search(
         r"\b(sent|delivered|approved|granted|extended|shared|published)\b", text, re.I
@@ -80,7 +73,7 @@ def handle_message(store, ctx, message, llm_factory=None):
     context = call("get_my_context")
     llm, warning, text = None, None, ""
     mode = "deterministic"
-    if llm_factory or os.environ.get("PARLEY_API_KEY") or os.environ.get("ANTHROPIC_API_KEY"):
+    if llm_factory or os.environ.get("ANTHROPIC_API_KEY"):
         mode = "llm"
         llm = (llm_factory(store, ctx, started + config.TURN_TIMEOUT_SECONDS)
                if llm_factory else BudgetedLLM(store, ctx, started + config.TURN_TIMEOUT_SECONDS))

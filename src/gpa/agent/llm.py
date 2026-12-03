@@ -38,13 +38,7 @@ def reset_session():
 
 class LLMClient:
     def __init__(self, client: Anthropic | None = None):
-        if client is None:
-            kwargs = {"api_key": os.environ.get("PARLEY_API_KEY") or os.environ.get("ANTHROPIC_API_KEY", "")}
-            base_url = os.environ.get("PARLEY_BASE_URL")
-            if base_url:
-                kwargs["base_url"] = base_url
-            client = Anthropic(**kwargs)
-        self._client = client
+        self._client = client or Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY", ""))
 
     def create(self, system: str, messages: list[dict], tools: list[dict] | None = None, max_tokens: int = 1024):
         global _session_calls, _daily_calls
