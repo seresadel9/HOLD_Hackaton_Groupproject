@@ -7,7 +7,7 @@ from src.gpa.agent.llm import llm_configured, parley_client
 from src.gpa.agent.loop import run_agent
 from src.gpa.agent.prompts import AGENT_SYSTEM
 from src.gpa.agent.skills import choose_skill, instructions
-from src.gpa.agent.validators import decision_problem, wording_problem  # noqa: F401 (re-exported)
+from src.gpa.agent.validators import decision_problem, normalize_text, wording_problem  # noqa: F401 (re-exported)
 from src.gpa.agent.tool_registry import NEW_INFO, ToolRegistry, accepts_offer, pending_offer, is_recall_only, requested_duration
 from src.gpa.contracts import AgentReply
 from src.gpa.services.context import conversation_history
@@ -115,6 +115,9 @@ def fallback_text(skill, text, status, context, ctx, call):
 
 def handle_message(store, ctx, message, llm_factory=None):
     started = time.monotonic()
+    # Route, parse and answer on a normalized view of the text, so look-alike or invisible characters
+    # cannot dodge routing ("еxtension"), acceptance or recall checks. The stored message is unchanged.
+    message = {**message, "text": normalize_text(message["text"])}
     skill = choose_skill(message["text"])
     offer = pending_offer(store, ctx)
     # "Yes" right after a counter-offer is an answer to that offer, whatever its wording.
