@@ -891,7 +891,11 @@ document.addEventListener('click', e => {
   if (!el) return;
   const d = el.dataset;
   if (d.action === 'switch-member') switchChatMember(d.memberId, d.firstName, el);
-  else if (d.action === 'confirm-note' && notesById[d.noteId]) confirmNote(d.noteId, notesById[d.noteId].summary);
+  else if (d.action === 'confirm-note' && notesById[d.noteId]) {
+    const ta = document.getElementById('note-edit-' + d.noteId);
+    const summary = ta ? ta.value.trim() || notesById[d.noteId].summary : notesById[d.noteId].summary;
+    confirmNote(d.noteId, summary);
+  }
   else if (d.action === 'ask-teammates') requestTeammateCheck(d.noteId);
 });
 
@@ -1666,7 +1670,9 @@ async function refreshNotes() {
     }
     el.innerHTML = notes.map(n => `
       <div class="note-item">
-        <div class="note-item-text">${esc(n.summary)}</div>
+        ${n.member_id !== proj.member_id || n.confirmed
+          ? `<div class="note-item-text">${esc(n.summary)}</div>`
+          : `<textarea class="note-edit-area" id="note-edit-${esc(n.id)}" rows="3" style="width:100%;font-size:0.78rem;padding:6px 8px;border:1px solid var(--border2);border-radius:6px;resize:vertical;font-family:inherit;color:var(--text);background:var(--surface)">${esc(n.summary)}</textarea>`}
         <div class="note-item-meta">
           ${esc(n.category || '—')}
           ${n.member_id !== proj.member_id ? ' · <span class="note-confirmed">shared by teammate</span>'
