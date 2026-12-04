@@ -44,6 +44,55 @@ body {
   min-height: 100vh;
 }
 
+/* ── DECORATIVE BLOBS ─────────────────────────────── */
+.blob-layer {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  overflow: hidden; aria-hidden: true;
+}
+.blob {
+  position: absolute; border-radius: 50%;
+  filter: blur(80px); opacity: 0.13;
+}
+.blob-1 {
+  width: 520px; height: 520px;
+  background: radial-gradient(circle, #6366F1 0%, #4F46E5 60%, transparent 100%);
+  top: -120px; right: -100px;
+  animation: blobFloat1 18s ease-in-out infinite;
+}
+.blob-2 {
+  width: 400px; height: 400px;
+  background: radial-gradient(circle, #EC4899 0%, #F9A8D4 60%, transparent 100%);
+  bottom: 80px; left: -80px;
+  animation: blobFloat2 22s ease-in-out infinite;
+}
+.blob-3 {
+  width: 300px; height: 300px;
+  background: radial-gradient(circle, #14B8A6 0%, #5EEAD4 60%, transparent 100%);
+  top: 50%; left: 55%;
+  animation: blobFloat3 26s ease-in-out infinite;
+}
+@keyframes blobFloat1 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33%       { transform: translate(-30px, 20px) scale(1.05); }
+  66%       { transform: translate(20px, -15px) scale(0.97); }
+}
+@keyframes blobFloat2 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  40%       { transform: translate(25px, -20px) scale(1.08); }
+  70%       { transform: translate(-15px, 15px) scale(0.95); }
+}
+@keyframes blobFloat3 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  30%       { transform: translate(20px, 25px) scale(1.06); }
+  60%       { transform: translate(-20px, -10px) scale(0.96); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blob { animation: none; }
+}
+/* Ensure all page content sits above blobs */
+nav.topnav, .panel, #toast, .loading-overlay, .demo-popover { position: relative; z-index: 1; }
+nav.topnav { z-index: 100; }
+
 /* ── NAVIGATION ───────────────────────────────────── */
 nav.topnav {
   background: var(--surface);
@@ -503,6 +552,12 @@ code { font-family: 'Courier New', monospace; font-size: 0.8rem; color: var(--mu
 </head>
 <body>
 
+<div class="blob-layer" aria-hidden="true">
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+  <div class="blob blob-3"></div>
+</div>
+
 <div class="loading-overlay" id="loadingOverlay">
   <div class="spinner"></div>
   <div class="loading-text" id="loadingText">Analysing repository…</div>
@@ -672,6 +727,7 @@ let memberId = null;
 let analysisData = null;
 let currentChatMember = null;
 let aiCallLimit = null;
+let chatTurnCount = 0; // tracks user turns; quick-replies only appear after the first user message
 
 // Avatar palette — 6 colours assigned by member index
 const AV_COLORS = ['#6366F1','#EC4899','#14B8A6','#F59E0B','#8B5CF6','#10B981'];
@@ -1260,6 +1316,7 @@ async function switchChatMember(memberId, firstName, btn) {
 
 function initChat(s) {
   document.getElementById('chatMessages').innerHTML = '';
+  chatTurnCount = 0;
   const first = s.name.split(' ')[0];
   const hours = Math.round(analysisData.hours_left);
   let greeting;
@@ -1288,7 +1345,9 @@ function addBubble(role, sender, text, decision = null) {
     }
   }
   let quickReplies = '';
-  if (role === 'agent' && /\?/.test(text) && /\b(yes|no|confirm|want|would you|can you|did you|are you|have you)\b/i.test(text)) {
+  // Only show Yes/No after the user has sent at least one message, so the opening greeting
+  // doesn't produce a contextless "Yes" that confuses the agent.
+  if (role === 'agent' && chatTurnCount > 0 && /\?/.test(text) && /\b(yes|no|confirm|want|would you|can you|did you|are you|have you)\b/i.test(text)) {
     quickReplies = `<div class="quick-replies">
       <button class="quick-reply-btn" onclick="quickReply('Yes')">Yes</button>
       <button class="quick-reply-btn" onclick="quickReply('No')">No</button>
@@ -1313,6 +1372,7 @@ async function sendChat() {
   if (!msg) return;
   inp.value = '';
   const s = analysisData?.stats.find(x => x.member_id === currentChatMember);
+  chatTurnCount++;
   addBubble('user', s?.name?.split(' ')[0] || 'You', msg);
 
   try {
