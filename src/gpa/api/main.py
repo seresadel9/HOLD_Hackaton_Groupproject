@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import os
+from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -86,7 +87,10 @@ def create_app(db_path=None, *, start_worker=True, llm_factory=None):
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             origin = request.headers.get("origin")
             expected = os.environ.get("PUBLIC_API_BASE_URL", str(request.base_url).rstrip("/")).rstrip("/")
-            if origin and origin != expected:
+            # Same-origin is also fine: the page served by this server, whatever host or port it was
+            # opened on (localhost vs 127.0.0.1, or the deployed domain behind a proxy).
+            same_host = origin and urlsplit(origin).netloc == request.headers.get("host", "")
+            if origin and origin != expected and not same_host:
                 return JSONResponse({"detail": "Cross-origin writes are not allowed."}, status_code=403)
             body = bytearray()
             async for chunk in request.stream():

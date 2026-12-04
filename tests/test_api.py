@@ -123,3 +123,11 @@ def test_unscored_viewer_is_listed_separately_not_as_a_teammate(app):
     assert [m["name"] for m in body["members"]] == ["alice", "bob"]
     assert body["observers"] == [{"id": me, "name": "Coordinator"}]
     assert {s["member_id"] for s in body["snapshot"]["stats"]} == {m["id"] for m in body["members"]}
+
+
+def test_same_origin_page_can_write_even_if_public_url_differs(app, monkeypatch):
+    # Opened as 127.0.0.1 while .env says localhost, or a deploy whose PUBLIC_API_BASE_URL is stale.
+    monkeypatch.setenv("PUBLIC_API_BASE_URL", "http://localhost:8000")
+    r = app.post("/sandbox/sessions", headers={"Origin": "http://testserver"})   # Host: testserver
+    assert r.status_code == 200
+    assert app.post("/sandbox/sessions", headers={"Origin": "https://evil.example"}).status_code == 403
