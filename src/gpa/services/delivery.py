@@ -35,9 +35,14 @@ def propose(store, ctx, member_id, body, channel="mock", source_id=None):
             raise ServiceError("Recipient is not enrolled in this channel.", 403)
         recipient = binding["address"]
     aid = uid()
+    # source_id is UNIQUE across the whole table, so namespace it by project. Without this, a
+    # reused id (e.g. "peercheck:1:m1") in another project returned that project's action.
+    if source_id:
+        source_id = f"{ctx.project_id}:{source_id}"
     with store.db.transaction() as con:
         if source_id:
-            old = con.execute("SELECT * FROM actions WHERE source_id=?", (source_id,)).fetchone()
+            old = con.execute("SELECT * FROM actions WHERE source_id=? AND project_id=?",
+                              (source_id, ctx.project_id)).fetchone()
             if old:
                 return dict(old)
         con.execute("INSERT INTO actions(id,project_id,member_id,body,fingerprint,channel,recipient,created,source_id) "

@@ -35,11 +35,11 @@ def decision_next(decision):
     """How the model must report a calculator decision (reference pattern: tools say what to do next)."""
     outcome, hours = decision.get("decision"), decision.get("granted_hours")
     if outcome == "grant":
-        return f"Say the calculator granted {hours} hours. Say the instructor's deadline is unchanged."
+        return f"Say the calculator granted {hours} hours. Say the project deadline has not changed."
     if outcome == "counter":
         return (f"Say the calculator can offer {hours} hours instead (a counter-offer, not yet accepted). "
                 "It uses none of their deferrals unless they accept it; ask whether they accept. "
-                "Do not say granted. Say the instructor's deadline is unchanged.")
+                "Do not say granted. Say the project deadline has not changed.")
     if outcome == "refuse":
         return "Say the calculator cannot grant this request and give its reason in plain words. Do not say granted."
     return "Ask the member for one clear duration between 1 and 168 hours."

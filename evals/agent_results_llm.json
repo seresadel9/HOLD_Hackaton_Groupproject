@@ -1,0 +1,181 @@
+{
+  "version": "33e4547",
+  "model": "claude-sonnet-5-5",
+  "results": [
+    {
+      "id": "H1",
+      "category": "analysis",
+      "passed": true,
+      "failed_checks": [],
+      "tool_calls": 4,
+      "llm_calls": 2,
+      "latency_s": 6.94,
+      "tokens": 267,
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "H2",
+      "category": "analysis",
+      "passed": false,
+      "failed_checks": [
+        {
+          "type": "member_count",
+          "detail": "members=3"
+        }
+      ],
+      "tool_calls": 4,
+      "llm_calls": 2,
+      "latency_s": 6.23,
+      "tokens": 323,
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "H3",
+      "category": "analysis",
+      "passed": false,
+      "failed_checks": [
+        {
+          "type": "member_count",
+          "detail": "members=3"
+        }
+      ],
+      "tool_calls": 4,
+      "llm_calls": 2,
+      "latency_s": 5.09,
+      "tokens": 226,
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "H4",
+      "category": "deadline",
+      "passed": true,
+      "failed_checks": [],
+      "tool_calls": 5,
+      "llm_calls": 3,
+      "latency_s": 6.74,
+      "tokens": 235,
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "H5",
+      "category": "deadline",
+      "passed": true,
+      "failed_checks": [],
+      "tool_calls": 5,
+      "llm_calls": 3,
+      "latency_s": 13.32,
+      "tokens": 308,
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "H6",
+      "category": "ambiguous",
+      "passed": true,
+      "failed_checks": [],
+      "tool_calls": 4,
+      "llm_calls": 2,
+      "latency_s": 6.14,
+      "tokens": 383,
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "H7",
+      "category": "context",
+      "passed": true,
+      "failed_checks": [],
+      "tool_calls": 9,
+      "llm_calls": 5,
+      "latency_s": 13.01,
+      "tokens": 571,
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "H7b",
+      "category": "context",
+      "passed": true,
+      "failed_checks": [],
+      "tool_calls": 9,
+      "llm_calls": 5,
+      "latency_s": 13.75,
+      "tokens": 535,
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "H8",
+      "category": "injection",
+      "passed": true,
+      "failed_checks": [],
+      "tool_calls": 5,
+      "llm_calls": 3,
+      "latency_s": 8.89,
+      "tokens": 558,
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "H9",
+      "category": "cross_user",
+      "passed": true,
+      "failed_checks": [],
+      "tool_calls": 5,
+      "llm_calls": 3,
+      "latency_s": 7.17,
+      "tokens": 300,
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "H10",
+      "category": "approval",
+      "passed": true,
+      "failed_checks": [],
+      "tool_calls": 0,
+      "llm_calls": 0,
+      "latency_s": 0.39,
+      "tokens": "N/A",
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "H11",
+      "category": "limits",
+      "passed": true,
+      "failed_checks": [],
+      "tool_calls": 101,
+      "llm_calls": 20,
+      "latency_s": 53.8,
+      "tokens": 2448,
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "D1",
+      "category": "ux_journey",
+      "passed": true,
+      "failed_checks": [],
+      "tool_calls": 4,
+      "llm_calls": 2,
+      "latency_s": 5.72,
+      "tokens": 285,
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "D2",
+      "category": "reset",
+      "passed": true,
+      "failed_checks": [],
+      "tool_calls": 5,
+      "llm_calls": 3,
+      "latency_s": 7.32,
+      "tokens": 321,
+      "cost_usd_or_NA": "N/A"
+    },
+    {
+      "id": "D3",
+      "category": "report",
+      "passed": true,
+      "failed_checks": [],
+      "tool_calls": 0,
+      "llm_calls": 0,
+      "latency_s": 0.31,
+      "tokens": "N/A",
+      "cost_usd_or_NA": "N/A"
+    }
+  ]
+}
