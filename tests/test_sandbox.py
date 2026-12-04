@@ -131,3 +131,9 @@ def test_act_as_is_refused_outside_the_sandbox(app):
     with app.app.state.store.db.transaction() as con:
         con.execute("UPDATE sessions SET mode='live'")
     assert app.post("/sandbox/act-as", json={"member_id": "m1"}, headers=auth).status_code == 403
+
+
+def test_per_ip_session_limit_allows_a_shared_campus_network():
+    # QA F7 needs a per-IP cap, but many visitors share one campus IP: 5/day locked out the demo room.
+    from src.gpa import config
+    assert 20 <= config.SESSIONS_PER_IP_DAY <= 60
