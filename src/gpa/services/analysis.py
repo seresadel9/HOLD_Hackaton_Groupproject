@@ -235,6 +235,16 @@ def analyze(store, ctx, request):
         activity = public_activity(request.repo) if request.repo else fixture_activity(request.fixture)
         old = store.project(ctx)
         members = members_for(activity)
+        authors = [{"id": m.id, "name": m.name} for m in members if m.github_login or m.emails]
+        chosen = {t.lower() for t in request.team} if request.repo else set()
+        if chosen:
+            # The coordinator picked the team (QA F3 fix): only those authors are scored, flagged
+            # or asked about. Everyone else in the sample is left out of the shares entirely.
+            for m in members:
+                keys = {(m.github_login or "").lower(), m.name.lower(), *(e.lower() for e in m.emails)}
+                m.scored = bool(keys & chosen)
+            if not any(m.scored for m in members):
+                raise ServiceError("None of the chosen team members are authors in this repository sample.", 400)
         # Keep the principal and counters stable even if a scenario has fewer authors.
         old_counts = {m["id"]: m.get("deferrals_used", 0) for m in old["data"]["members"]}
         if ctx.member_id not in {m.id for m in members}:
@@ -257,7 +267,7 @@ def analyze(store, ctx, request):
         mapping = merge_identities([(c.author_email, c.author_login) for c in activity.commits], members)
         scores = score_commits(activity, mapping)
         stats = compute_shares(scores, activity, members, now)
-        public = bool(request.repo)
+        public = bool(request.repo) and not chosen
         if public:
             # A public repository's authors are not a confirmed student team (drive-by contributors,
             # maintainers, bots): never flag or name them as behind, never open check-ins about them.
@@ -278,11 +288,17 @@ def analyze(store, ctx, request):
             "nudges": {s.member_id: nudge_decision(next(m for m in members if m.id == s.member_id),
                                                 s, deadline, [], now) for s in stats},
             "team_confirmed": not public,
+            # Public repos: every author in the sample and whether the coordinator chose them.
+            "authors": [{**a, "in_team": next(m.scored for m in members if m.id == a["id"])}
+                        for a in authors] if request.repo else [],
             "alert_ratio": config.NUDGE_THRESHOLD,
             "deadline_passed": deadline["deadline_passed"],
             "limitations": ("These are repository authors, not a confirmed team: FairShare shows their shares "
-                            "but flags nobody and opens no check-ins. Choosing team members for a public "
-                            "repository is not supported yet. " if public else "") +
+                            "but flags nobody and opens no check-ins until the coordinator chooses the team. "
+                            if public else
+                            f"Team chosen by the coordinator: {sum(m.scored for m in members if m.github_login or m.emails)}"
+                            f" of {len(authors)} authors in the sample; other authors are not counted. "
+                            if chosen else "") +
                            "Git activity is not total effort. Public repositories use a bounded recent sample. "
                            "Author matching and equal shares should be reviewed by the coordinator.",
         }

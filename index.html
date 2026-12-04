@@ -338,6 +338,28 @@ input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px v
   border-bottom: 1px solid var(--border);
 }
 .contrib-row:last-child { border-bottom: none; }
+
+/* Public repo team picker: same card as the rest of the dashboard, chips like the scenario picker */
+.team-card { margin-bottom: 20px; }
+.team-body { padding: 16px 24px 18px; }
+.team-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.team-chip {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 14px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
+  cursor: pointer; border: 1.5px solid var(--border2); background: var(--surface);
+  color: var(--muted); transition: all 0.15s; user-select: none;
+}
+.team-chip:hover { border-color: var(--accent); color: var(--accent); }
+.team-chip input { position: absolute; opacity: 0; width: 0; height: 0; }
+.team-chip .tick { display: none; font-size: 0.75rem; }
+.team-chip:has(input:checked) { background: var(--accent-light); border-color: var(--accent); color: var(--accent); }
+.team-chip:has(input:checked) .tick { display: inline; }
+.team-chip:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--accent-light); }
+.team-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);
+}
+.team-count { font-size: 0.75rem; color: var(--muted); }
 .contrib-name strong { display: block; font-weight: 600; font-size: 0.875rem; }
 .contrib-name .contrib-sub { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
 .contrib-bar-track { background: var(--surface2); border-radius: 999px; height: 8px; position: relative; overflow: visible; }
@@ -760,6 +782,7 @@ let currentChatMember = null;
 let aiCallLimit = null;
 let chatTurnCount = 0;
 let lastFixture = null; // track fixture so we can reset when it changes
+let chosenTeam = [];    // public repo: GitHub logins the coordinator says are the team
 
 // Avatar palette — 6 colours assigned by member index
 const AV_COLORS = ['#6366F1','#EC4899','#14B8A6','#F59E0B','#8B5CF6','#10B981'];
@@ -1005,6 +1028,7 @@ async function runAnalysis() {
     // notes and outbox don't bleed into the new run.
     try { await apiFetch('POST', '/sandbox/reset'); } catch {}
   }
+  if (lastFixture !== thisFixture) chosenTeam = [];   // a new repo needs its own team choice
   lastFixture = thisFixture;
 
   setLoading(true, 'Analysing repository…');
@@ -1013,6 +1037,7 @@ async function runAnalysis() {
       fixture: fixture || undefined,
       repo: repo || '',
       hours_left: Math.min(336, hoursLeft()),
+      ...(repo && chosenTeam.length ? { team: chosenTeam } : {}),
     });
 
     const proj = await apiFetch('GET', `/projects/${projectId}`);
@@ -1035,6 +1060,7 @@ async function runAnalysis() {
       flag_counts: snap.noise || {},
       survival: snap.survival || null,
       team_confirmed: snap.team_confirmed !== false,
+      authors: snap.authors || [],
       deadline_passed: !!(snap.deadline_passed || snap.deadline?.deadline_passed),
       alert_ratio: snap.alert_ratio ?? 0.6,
       fixture: repo || fixture,   // the server analyses the repo when one is given, so label it
@@ -1087,6 +1113,51 @@ async function refreshDashboard() {
     renderReport(analysisData);
     toast('Dashboard refreshed.');
   } catch(e) { toast(e.message); }
+}
+
+// Public repo: the coordinator ticks who is actually on the team. Only they are scored,
+// flagged and asked about; other authors in the sample are left out (QA F3).
+function teamPickerHtml(d) {
+  if (!d.authors || !d.authors.length) return '';
+  const chosen = d.team_confirmed;
+  const isIn = a => !chosen || a.in_team;
+  const count = d.authors.filter(isIn).length;
+  return `
+    <div class="contrib-card team-card">
+      <div class="contrib-card-header">
+        <h3>${chosen ? 'Your team' : 'Who is on your team?'}</h3>
+        <p>${chosen
+          ? 'Only these authors are scored and can get a check-in. Change the selection and re-run to edit.'
+          : 'FairShare can\'t tell who is on your team in a public repository. Select your teammates, then re-run: only they are scored, flagged and voted on.'}</p>
+      </div>
+      <div class="team-body">
+        <div class="team-chips">
+          ${d.authors.map(a => `
+            <label class="team-chip">
+              <input type="checkbox" class="team-pick" value="${esc(a.name)}" ${isIn(a) ? 'checked' : ''} onchange="updateTeamCount()" />
+              <span class="tick">✓</span>${esc(a.name)}
+            </label>`).join('')}
+        </div>
+        <div class="team-footer">
+          <span class="team-count" id="teamCount">${count} of ${d.authors.length} authors selected</span>
+          <button class="btn btn-primary btn-sm" onclick="confirmTeam()">${chosen ? 'Update team & re-run' : 'Use as my team & re-run'}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function updateTeamCount() {
+  const all = document.querySelectorAll('.team-pick');
+  const on = document.querySelectorAll('.team-pick:checked').length;
+  const el = document.getElementById('teamCount');
+  if (el) el.textContent = `${on} of ${all.length} authors selected`;
+}
+
+async function confirmTeam() {
+  const picked = [...document.querySelectorAll('.team-pick:checked')].map(c => c.value);
+  if (picked.length < 2) { toast('Pick at least two teammates.'); return; }
+  chosenTeam = picked;
+  await runAnalysis();
 }
 
 function barClass(s) {
@@ -1167,6 +1238,7 @@ function renderDashboard(d) {
           <p>${esc(bannerText)}</p>
         </div>
       </div>
+      ${teamPickerHtml(d)}
 
       <div class="dash-top">
         <div class="contrib-card">

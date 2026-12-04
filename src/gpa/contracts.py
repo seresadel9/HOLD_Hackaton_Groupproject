@@ -21,6 +21,20 @@ class AnalysisInput(StrictModel):
     fixture: str = config.SANDBOX_FIXTURE_DEFAULT
     repo: str = Field(default="", max_length=150)
     hours_left: int = Field(default=72, ge=0, le=336)
+    # Public repos only: the GitHub logins (or e-mails) the coordinator says are the team.
+    # Empty = not chosen yet, so nobody is flagged (QA F3). Other authors are left out of the shares.
+    team: list[str] = Field(default_factory=list, max_length=config.PROJECT_MEMBER_LIMIT)
+
+    @field_validator("team")
+    @classmethod
+    def team_names(cls, value):
+        cleaned = []
+        for v in value:
+            v = v.strip()
+            if not v or len(v) > 100:
+                raise ValueError("Each team member must be a GitHub login or e-mail (1-100 characters)")
+            cleaned.append(v)
+        return cleaned
 
     @field_validator("repo")
     @classmethod
