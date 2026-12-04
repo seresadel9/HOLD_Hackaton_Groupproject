@@ -55,6 +55,9 @@ SESSION_FAILED_ANALYSES = 5
 SESSIONS_PER_IP_DAY = 40   # per public IP; campus Wi-Fi puts many people behind one IP (5 locked out
                            # a whole room). Still stops F7's 37-sessions-in-a-second burst.
 SESSIONS_PER_DAY = 400     # DAILY_LLM_CALL_CAP still bounds AI cost
+# Railway's edge overwrites X-Real-IP with the real client address; elsewhere a visitor could
+# set it, so it is trusted only on Railway (which always sets RAILWAY_PROJECT_ID) or on request.
+TRUST_X_REAL_IP = os.environ.get("TRUST_X_REAL_IP", "true" if os.environ.get("RAILWAY_PROJECT_ID") else "false") == "true"
 DAILY_RESERVED_TOKENS = int(os.environ.get("DAILY_RESERVED_TOKENS", "5000000"))
 HISTORY_MESSAGES = 12
 CONTEXT_NOTES = 20

@@ -99,6 +99,28 @@ def test_session_creation_rate_limited(app, monkeypatch):
         assert con.execute("SELECT count(*) FROM projects").fetchone()[0] == 3
 
 
+def test_fake_forwarded_for_does_not_skip_the_per_ip_limit_on_railway(app, monkeypatch):
+    # Behind Railway, X-Real-IP is the edge's view of the client; a visitor-written
+    # X-Forwarded-For must not give each request a fresh per-IP allowance.
+    monkeypatch.setattr(config, "TRUST_X_REAL_IP", True)
+    monkeypatch.setattr(config, "SESSIONS_PER_IP_DAY", 2)
+    same = {"X-Real-IP": "203.0.113.7"}
+    for i in range(2):
+        assert app.post("/sandbox/sessions", headers={**same, "X-Forwarded-For": f"10.0.0.{i}"}).status_code == 200
+    r = app.post("/sandbox/sessions", headers={**same, "X-Forwarded-For": "10.0.0.99"})
+    assert r.status_code == 429
+    # A different real visitor still gets in.
+    assert app.post("/sandbox/sessions", headers={"X-Real-IP": "198.51.100.4"}).status_code == 200
+
+
+def test_x_real_ip_is_ignored_off_railway(app, monkeypatch):
+    # Without Railway's edge in front, anyone can write X-Real-IP, so the socket peer is used.
+    monkeypatch.setattr(config, "TRUST_X_REAL_IP", False)
+    monkeypatch.setattr(config, "SESSIONS_PER_IP_DAY", 1)
+    assert app.post("/sandbox/sessions", headers={"X-Real-IP": "1.1.1.1"}).status_code == 200
+    assert app.post("/sandbox/sessions", headers={"X-Real-IP": "2.2.2.2"}).status_code == 429
+
+
 def test_daily_session_cap_applies_across_ips(app, monkeypatch):
     monkeypatch.setattr(config, "SESSIONS_PER_DAY", 2)
     store = app.app.state.store

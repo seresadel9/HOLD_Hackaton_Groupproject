@@ -10,6 +10,21 @@ from src.gpa.services.analysis import initial_project, analyze
 router = APIRouter()
 
 
+def client_ip(request: Request) -> str:
+    """The visitor's IP for the per-IP session limit.
+
+    The Procfile runs uvicorn with --forwarded-allow-ips="*", so request.client.host is the
+    LEFTMOST X-Forwarded-For entry, which a visitor can write themselves; if the proxy appends
+    rather than replaces, a fake value per request skips the per-IP limit and lets one machine
+    use up the whole daily session cap. Railway's edge sets X-Real-IP to the real remote
+    address and overwrites any client copy, so trust it only when running on Railway."""
+    if config.TRUST_X_REAL_IP:
+        real = request.headers.get("x-real-ip", "").strip()
+        if real:
+            return real
+    return request.client.host if request.client else "unknown"
+
+
 class SessionInput(BaseModel):
     member_id: Optional[str] = Field(default=None, max_length=100)
 
@@ -20,8 +35,7 @@ def create_session(request: Request, response: Response, body: SessionInput = Se
     project = initial_project()
     member_ids = [m["id"] for m in project["members"]]
     chosen = body.member_id if body.member_id in member_ids else project["members"][-1]["id"]
-    # Trust the socket peer, not arbitrary X-Forwarded-For from the public internet.
-    ip = request.client.host if request.client else "unknown"
+    ip = client_ip(request)
     token, ctx = store.create_session(project, chosen, ip)
     response.set_cookie("fairshare_session", token, httponly=True, samesite="strict",
                         secure=os.environ.get("COOKIE_SECURE", "false") == "true",
