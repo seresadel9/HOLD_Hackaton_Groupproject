@@ -113,3 +113,13 @@ def test_oversized_body_returns_413(app):
     long_text = "y" * (config.MESSAGE_MAX_CHARS + 1)
     assert app.post(f"/projects/{pid}/messages", json={"text": long_text, "client_id": "long"},
                     headers=auth).status_code == 422
+
+
+def test_unscored_viewer_is_listed_separately_not_as_a_teammate(app):
+    # Held-out H2/H3: a 2-person repo viewed by the sandbox visitor is a 2-member team.
+    pid, auth, me = sandbox(app)
+    app.post(f"/projects/{pid}/analysis", json={"fixture": "email_split"}, headers=auth)
+    body = app.get(f"/projects/{pid}", headers=auth).json()
+    assert [m["name"] for m in body["members"]] == ["alice", "bob"]
+    assert body["observers"] == [{"id": me, "name": "Coordinator"}]
+    assert {s["member_id"] for s in body["snapshot"]["stats"]} == {m["id"] for m in body["members"]}

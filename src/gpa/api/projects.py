@@ -17,8 +17,11 @@ def project(project_id: str, request: Request):
     result = store.project(ctx)
     # Never return emails, channel addresses, credentials, or other members' counters.
     data = result["data"]
-    members = [{"id": m["id"], "name": m["name"]} for m in data["members"]]
-    return {"id": project_id, "name": data["name"], "members": members,
+    # "members" is the team being scored. A coordinator who is not a repository author
+    # (e.g. the sandbox visitor, scored=False) is listed separately, not as a teammate.
+    members = [{"id": m["id"], "name": m["name"]} for m in data["members"] if m.get("scored", True)]
+    observers = [{"id": m["id"], "name": m["name"]} for m in data["members"] if not m.get("scored", True)]
+    return {"id": project_id, "name": data["name"], "members": members, "observers": observers,
             "member_id": ctx.member_id, "mode": ctx.mode, "role": ctx.role,
             "snapshot": result["snapshot"], "notes": store.notes(ctx), "usage": store.usage(ctx)}
 
