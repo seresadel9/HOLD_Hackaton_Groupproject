@@ -1636,13 +1636,16 @@ async function loadOutbox() {
 
 async function approveAction(actionId, fingerprint) {
   try {
-    const ta = document.getElementById(`body-${actionId}`);
-    if (ta && ta.value !== ta.dataset.original) {
-      const patched = await apiFetch('PATCH', `/projects/${projectId}/outbox/${actionId}`, { body: ta.value });
-      fingerprint = patched.fingerprint;
+    // Approve exactly what the reviewer sees: if the draft text was edited, save it first.
+    // The server then returns a NEW fingerprint, so the old one can't approve the old text.
+    const box = document.getElementById('body-' + actionId);
+    let fp = fingerprint;
+    if (box && box.value !== box.defaultValue) {
+      const updated = await apiFetch('PATCH', `/projects/${projectId}/outbox/${actionId}`, { body: box.value });
+      fp = updated.fingerprint;
     }
-    await apiFetch('POST', `/projects/${projectId}/outbox/${actionId}/approve`, { fingerprint });
-    toast('Action approved (simulated send).');
+    const r = await apiFetch('POST', `/projects/${projectId}/outbox/${actionId}/approve`, { fingerprint: fp });
+    toast(r && r.detail ? `${r.status}: ${r.detail}` : 'Action approved.');
     loadOutbox();
   } catch(e) { toast(e.message); }
 }

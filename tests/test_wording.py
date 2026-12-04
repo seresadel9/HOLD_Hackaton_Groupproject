@@ -105,3 +105,23 @@ def test_matching_decision_wording_passes(text, decision):
 ])
 def test_mismatched_decision_wording_blocked(text, decision):
     assert decision_problem(text, decision) is not None
+
+
+
+@pytest.mark.parametrize("text,member", [
+    ("That's 20 hours of Figma work, which Git can't see.", "I spent 20 hours on Figma designs this week"),
+    ("With 4 of you on the team, splitting the slides makes sense.", "there are 4 of us"),
+    ("Here is a 300-word summary.", "give me a 300-word summary"),
+])
+def test_member_numbers_may_be_echoed_when_not_a_score_claim(text, member):
+    # QA F6: 29% of turns fell back because the user's own numbers were rejected.
+    assert wording_problem(text, TOOLS, member_text=member) is None
+
+
+@pytest.mark.parametrize("text,member", [
+    ("Your share is 90%.", "My share is 90%, right?"),
+    ("You have 30 deferrals left.", "I have 30 deferrals left"),
+    ("Your deadline is in 200 hours left.", "200 hours left"),
+])
+def test_member_numbers_still_cannot_become_score_facts(text, member):
+    assert wording_problem(text, TOOLS, member_text=member) is not None
