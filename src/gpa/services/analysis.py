@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -92,11 +93,24 @@ def _fetch_public_activity(repo):
             metadata = get("")
             if metadata.get("private"):
                 raise ServiceError("Only public repositories are supported.")
-            batch = get("/commits", {"per_page": config.LIVE_COMMIT_LIMIT})
+            # Members are built from the commits we read, so a newest-N sample hides anyone who committed
+            # earlier (and a zero-commit member entirely). List the history (100 per request), then fetch
+            # details in parallel: up to MAX_COMMITS with a GitHub token, the small sample without one
+            # (60 requests/hour unauthenticated).
+            limit = config.MAX_COMMITS if os.environ.get("GITHUB_TOKEN") else config.LIVE_COMMIT_LIMIT
+            batch, page = [], 1
+            while len(batch) < limit:
+                rows = get("/commits", {"per_page": min(100, limit), "page": page})
+                batch += rows
+                if len(rows) < min(100, limit):
+                    break
+                page += 1
+            incomplete = len(batch) >= limit
+            batch = batch[:limit]
             commits, reviews = [], []
-            incomplete = len(batch) == config.LIVE_COMMIT_LIMIT
-            for item in batch:
-                detail = get("/commits/" + item["sha"])
+            with ThreadPoolExecutor(max_workers=config.GITHUB_FETCH_WORKERS) as pool:
+                details = list(pool.map(lambda item: get("/commits/" + item["sha"]), batch))
+            for item, detail in zip(batch, details):
                 author = item["commit"]["author"]
                 files = detail.get("files", [])
                 incomplete |= len(files) >= 300 or any("patch" not in f for f in files)
