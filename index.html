@@ -739,13 +739,29 @@ function refreshNudgeSide() {
   refreshNotes();
 }
 
-function switchChatMember(memberId, firstName, btn) {
+async function switchChatMember(memberId, firstName, btn) {
   document.querySelectorAll('.act-chip').forEach(c => c.classList.remove('active'));
   btn.classList.add('active');
   currentChatMember = memberId;
-  const s = analysisData.stats.find(x => x.member_id === memberId);
-  if (s) initChat(s);
   document.getElementById('whyCol').innerHTML = `<div style="text-align:center;padding:40px 10px;color:var(--muted);font-size:0.85rem">Send a message to see the decision breakdown.</div>`;
+  // Re-create the session as the selected member so backend context matches.
+  try {
+    const res = await fetch('/sandbox/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ member_id: memberId }),
+    });
+    const data = await res.json();
+    token = data.token;
+    projectId = data.project_id;
+    // Re-run analysis so the new session has stats loaded.
+    await runAnalysis();
+    const s = analysisData?.stats.find(x => x.member_id === memberId);
+    if (s) initChat(s);
+  } catch (e) {
+    const s = analysisData?.stats.find(x => x.member_id === memberId);
+    if (s) initChat(s);
+  }
 }
 
 function initChat(s) {

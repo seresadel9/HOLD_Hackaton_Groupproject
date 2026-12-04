@@ -8,13 +8,19 @@ from src.gpa.services.analysis import initial_project, analyze
 router = APIRouter()
 
 
+class SessionInput(BaseModel):
+    member_id: Optional[str] = Field(default=None, max_length=100)
+
+
 @router.post("/sandbox/sessions")
-def create_session(request: Request, response: Response):
+def create_session(request: Request, response: Response, body: SessionInput = SessionInput()):
     store = request.app.state.store
     project = initial_project()
+    member_ids = [m["id"] for m in project["members"]]
+    chosen = body.member_id if body.member_id in member_ids else project["members"][-1]["id"]
     # Trust the socket peer, not arbitrary X-Forwarded-For from the public internet.
     ip = request.client.host if request.client else "unknown"
-    token, ctx = store.create_session(project, project["members"][-1]["id"], ip)
+    token, ctx = store.create_session(project, chosen, ip)
     response.set_cookie("fairshare_session", token, httponly=True, samesite="strict",
                         secure=os.environ.get("COOKIE_SECURE", "false") == "true",
                         max_age=config.SESSION_HOURS * 3600, path="/")
