@@ -52,7 +52,8 @@ SESSION_ANALYSES = 8
 # Failed fetches (unknown repo, GitHub down) are refunded, but only this many per session,
 # so a loop of bad repo names cannot spend the server's GitHub quota for free.
 SESSION_FAILED_ANALYSES = 5
-SESSIONS_PER_IP_DAY = 5    # one real visitor; Railway passes real client IP via X-Forwarded-For
+SESSIONS_PER_IP_DAY = 40   # per public IP; campus Wi-Fi puts many people behind one IP (5 locked out
+                           # a whole room). Still stops F7's 37-sessions-in-a-second burst.
 SESSIONS_PER_DAY = 400     # DAILY_LLM_CALL_CAP still bounds AI cost
 DAILY_RESERVED_TOKENS = int(os.environ.get("DAILY_RESERVED_TOKENS", "5000000"))
 HISTORY_MESSAGES = 12
