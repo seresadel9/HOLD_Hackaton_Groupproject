@@ -1005,7 +1005,7 @@ async function runAnalysis() {
     const snap = await apiFetch('POST', `/projects/${projectId}/analysis`, {
       fixture: fixture || undefined,
       repo: repo || '',
-      hours_left: hoursLeft(),
+      hours_left: Math.min(336, hoursLeft()),
     });
 
     const proj = await apiFetch('GET', `/projects/${projectId}`);
