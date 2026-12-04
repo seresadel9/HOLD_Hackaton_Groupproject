@@ -57,6 +57,7 @@ PROVIDER_TIMEOUT_SECONDS = 12
 LLM_OUTPUT_TOKENS = 700
 WORKER_POLL_SECONDS = 0.25
 LIVE_COMMIT_LIMIT = 50          # without GITHUB_TOKEN (60 GitHub requests/hour)
+LIVE_BRANCH_LIMIT = 8           # branches scanned for live analysis
 GITHUB_FETCH_WORKERS = 8        # parallel commit-detail requests; with a token up to MAX_COMMITS are read
 LIVE_REVIEW_PR_LIMIT = 5
 GITHUB_BODY_LIMIT = 2_000_000

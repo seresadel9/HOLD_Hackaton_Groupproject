@@ -94,19 +94,27 @@ def _fetch_public_activity(repo):
             if metadata.get("private"):
                 raise ServiceError("Only public repositories are supported.")
             # Members are built from the commits we read, so a newest-N sample hides anyone who committed
-            # earlier (and a zero-commit member entirely). List the history (100 per request), then fetch
-            # details in parallel: up to MAX_COMMITS with a GitHub token, the small sample without one
-            # (60 requests/hour unauthenticated).
+            # earlier (and a zero-commit member entirely). Read every branch (work on unmerged branches
+            # counts too), drop duplicates by SHA, keep the newest `limit`: up to MAX_COMMITS with a
+            # GitHub token, the small sample without one (60 requests/hour unauthenticated). Details are
+            # fetched in parallel. Caveat: a squash-merged branch's original commits are still on that
+            # branch, so that work can be counted twice (shown as a UI limitation).
             limit = config.MAX_COMMITS if os.environ.get("GITHUB_TOKEN") else config.LIVE_COMMIT_LIMIT
-            batch, page = [], 1
-            while len(batch) < limit:
-                rows = get("/commits", {"per_page": min(100, limit), "page": page})
-                batch += rows
-                if len(rows) < min(100, limit):
-                    break
-                page += 1
-            incomplete = len(batch) >= limit
-            batch = batch[:limit]
+            per_page = min(100, limit)
+            branches = get("/branches", {"per_page": config.LIVE_BRANCH_LIMIT + 1})
+            seen = {}
+            for br in branches[:config.LIVE_BRANCH_LIMIT]:
+                page, read = 1, 0
+                while read < limit:
+                    rows = get("/commits", {"sha": br["name"], "per_page": per_page, "page": page})
+                    for item in rows:
+                        seen.setdefault(item["sha"], item)
+                    read += len(rows)
+                    if len(rows) < per_page:
+                        break
+                    page += 1
+            batch = sorted(seen.values(), key=lambda i: i["commit"]["author"]["date"], reverse=True)[:limit]
+            incomplete = len(seen) > limit or len(branches) > config.LIVE_BRANCH_LIMIT
             commits, reviews = [], []
             with ThreadPoolExecutor(max_workers=config.GITHUB_FETCH_WORKERS) as pool:
                 details = list(pool.map(lambda item: get("/commits/" + item["sha"]), batch))
