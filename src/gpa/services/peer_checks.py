@@ -41,7 +41,7 @@ def open_nudge_checks(store, ctx, members, stats, deadline):
             "hours_left": round(hours_left, 1), "remaining_hours": round(per.get("remaining_hours", 0), 1),
             "tone": _tone(deadline.get("fraction_left", 1.0)),
         }
-        question = (f"{facts['name']} is at {facts['share_pct']:.0f}% of the work against a "
+        question = (f"{facts['name']} is at {facts['share_pct']:.1f}% of the work against a "
                     f"{facts['fair_pct']:.0f}% fair share, with {facts['hours_left']:.0f}h to the deadline. "
                     f"Should FairShare draft a {facts['tone']} check-in for them?")
         opened.append(store.open_peer_check(ctx, s.member_id, "nudge", f"nudge:{_today()}", question, facts))

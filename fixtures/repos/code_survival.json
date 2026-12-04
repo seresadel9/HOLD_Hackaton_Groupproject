@@ -1,0 +1,87 @@
+{
+  "repo": "demo/code_survival",
+  "commits": [
+    {
+      "sha": "2926e6d680f91366ccae5ccba0d365e08e2b2eea",
+      "author_email": "alice@uni.edu",
+      "author_login": "alice",
+      "authored_at": "2026-11-20T10:00:00+00:00",
+      "message": "",
+      "parents": 0,
+      "files": [
+        {
+          "path": "grades.py",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,14 @@\n+def load_scores(path):\n+    with open(path) as handle:\n+        rows = [line.split(\",\") for line in handle]\n+    return {name: float(score) for name, score in rows}\n+\n+\n+def average(scores):\n+    values = list(scores.values())\n+    return sum(values) / len(values)\n+\n+\n+def top_student(scores):\n+    best = max(scores, key=scores.get)\n+    return best, scores[best]\n"
+        }
+      ]
+    },
+    {
+      "sha": "4229e7266e3771b3d6c5a8097f669bce0c2d15a2",
+      "author_email": "bob@uni.edu",
+      "author_login": "bob",
+      "authored_at": "2026-11-21T10:00:00+00:00",
+      "message": "",
+      "parents": 1,
+      "files": [
+        {
+          "path": "grades.py",
+          "additions": 7,
+          "deletions": 7,
+          "patch": "@@ -1,14 +1,14 @@\n def load_scores(path):\n-    with open(path) as handle:\n-        rows = [line.split(\",\") for line in handle]\n-    return {name: float(score) for name, score in rows}\n+\twith open(path) as handle:\n+\t\trows = [line.split(\",\") for line in handle]\n+\treturn {name: float(score) for name, score in rows}\n \n \n def average(scores):\n-    values = list(scores.values())\n-    return sum(values) / len(values)\n+\tvalues = list(scores.values())\n+\treturn sum(values) / len(values)\n \n \n def top_student(scores):\n-    best = max(scores, key=scores.get)\n-    return best, scores[best]\n+\tbest = max(scores, key=scores.get)\n+\treturn best, scores[best]\n"
+        }
+      ]
+    },
+    {
+      "sha": "77fd90f595cba80fef1b8089b98b9e5e202132e7",
+      "author_email": "carol@uni.edu",
+      "author_login": "carol",
+      "authored_at": "2026-11-22T10:00:00+00:00",
+      "message": "",
+      "parents": 1,
+      "files": [
+        {
+          "path": "scratch.py",
+          "additions": 12,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,12 @@\n+debug_value_0 = compute_debug_metric(0, verbose=True)\n+debug_value_1 = compute_debug_metric(1, verbose=True)\n+debug_value_2 = compute_debug_metric(2, verbose=True)\n+debug_value_3 = compute_debug_metric(3, verbose=True)\n+debug_value_4 = compute_debug_metric(4, verbose=True)\n+debug_value_5 = compute_debug_metric(5, verbose=True)\n+debug_value_6 = compute_debug_metric(6, verbose=True)\n+debug_value_7 = compute_debug_metric(7, verbose=True)\n+debug_value_8 = compute_debug_metric(8, verbose=True)\n+debug_value_9 = compute_debug_metric(9, verbose=True)\n+debug_value_10 = compute_debug_metric(10, verbose=True)\n+debug_value_11 = compute_debug_metric(11, verbose=True)\n"
+        }
+      ]
+    },
+    {
+      "sha": "6a61fca2410aca2efb82ce482fc59af9234cde7d",
+      "author_email": "carol@uni.edu",
+      "author_login": "carol",
+      "authored_at": "2026-11-23T10:00:00+00:00",
+      "message": "",
+      "parents": 1,
+      "files": [
+        {
+          "path": "scratch.py",
+          "additions": 0,
+          "deletions": 12,
+          "patch": "@@ -1,12 +0,0 @@\n-debug_value_0 = compute_debug_metric(0, verbose=True)\n-debug_value_1 = compute_debug_metric(1, verbose=True)\n-debug_value_2 = compute_debug_metric(2, verbose=True)\n-debug_value_3 = compute_debug_metric(3, verbose=True)\n-debug_value_4 = compute_debug_metric(4, verbose=True)\n-debug_value_5 = compute_debug_metric(5, verbose=True)\n-debug_value_6 = compute_debug_metric(6, verbose=True)\n-debug_value_7 = compute_debug_metric(7, verbose=True)\n-debug_value_8 = compute_debug_metric(8, verbose=True)\n-debug_value_9 = compute_debug_metric(9, verbose=True)\n-debug_value_10 = compute_debug_metric(10, verbose=True)\n-debug_value_11 = compute_debug_metric(11, verbose=True)\n"
+        }
+      ]
+    },
+    {
+      "sha": "7a4efedac6c7bfdce2fa0c820f2f6adf3deb326e",
+      "author_email": "dave@uni.edu",
+      "author_login": "dave",
+      "authored_at": "2026-11-24T10:00:00+00:00",
+      "message": "",
+      "parents": 1,
+      "files": [
+        {
+          "path": "report.py",
+          "additions": 10,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,10 @@\n+def top_student(scores):\n+    best = max(scores, key=scores.get)\n+    return best, scores[best]\n+\n+\n+def report(scores):\n+    name, score = top_student(scores)\n+    lines = [f\"Top: {name} ({score:.1f})\"]\n+    lines.append(f\"Average: {average(scores):.1f}\")\n+    return \"\\n\".join(lines)\n"
+        }
+      ]
+    }
+  ],
+  "reviews": [],
+  "truncated": false
+}

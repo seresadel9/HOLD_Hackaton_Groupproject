@@ -17,8 +17,11 @@ def project(project_id: str, request: Request):
     result = store.project(ctx)
     # Never return emails, channel addresses, credentials, or other members' counters.
     data = result["data"]
-    members = [{"id": m["id"], "name": m["name"]} for m in data["members"]]
-    return {"id": project_id, "name": data["name"], "members": members,
+    # "members" is the team being scored. A coordinator who is not a repository author
+    # (e.g. the sandbox visitor, scored=False) is listed separately, not as a teammate.
+    members = [{"id": m["id"], "name": m["name"]} for m in data["members"] if m.get("scored", True)]
+    observers = [{"id": m["id"], "name": m["name"]} for m in data["members"] if not m.get("scored", True)]
+    return {"id": project_id, "name": data["name"], "members": members, "observers": observers,
             "member_id": ctx.member_id, "mode": ctx.mode, "role": ctx.role,
             "snapshot": result["snapshot"], "notes": store.notes(ctx), "usage": store.usage(ctx)}
 
@@ -43,6 +46,23 @@ def traces(project_id: str, request: Request):
     return request.app.state.store.traces(ctx)
 
 
+def survival_section(result, names):
+    if not result:
+        return ""
+    text = "\n## Code Survival (who wrote the code in the final version)\n\n"
+    if not result.get("available"):
+        return text + f"Not available: {result.get('reason', 'unknown')}\n"
+    text += ("| Member | Surviving lines | Share |\n|---|---|---|\n" +
+             "".join(f"| {names.get(mid, mid)} | {v['lines']} | {v['share'] * 100:.1f}% |\n"
+                     for mid, v in result["members"].items()))
+    text += (f"\nMethod: {result['method']}. {result['files']} files"
+             f"{' (sample)' if result.get('truncated') else ''}; {result['unassigned_lines']} lines from "
+             "authors not matched to a member. Reindenting, moving or copying code does not count as "
+             "writing it; code that was later deleted does not survive. Extra evidence only: it does not "
+             "change the scores above.\n")
+    return text
+
+
 @router.get("/projects/{project_id}/report", response_class=PlainTextResponse)
 def report(project_id: str, request: Request):
     ctx = scoped(request, project_id)
@@ -55,6 +75,7 @@ def report(project_id: str, request: Request):
         [CommitScore.model_validate(s) for s in snap.get("scores", [])],
         snap.get("deadline", {}),
     )
+    text += survival_section(snap.get("survival"), {m["id"]: m["name"] for m in p["data"]["members"]})
     notes = store.notes(ctx, shared_only=True)
     if notes:
         confirmed = {c["id"] for c in store.peer_checks(ctx, "confirmed") if c["kind"] == "work_claim"}

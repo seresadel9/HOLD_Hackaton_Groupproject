@@ -2,6 +2,8 @@
 import json
 import os
 import re
+import subprocess
+import tempfile
 import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -18,6 +20,7 @@ from src.gpa.tools.identities import merge_identities
 from src.gpa.tools.nudges import nudge_decision
 from src.gpa.tools.scoring import score_commits
 from src.gpa.tools.shares import compute_shares
+from src.gpa.tools import survival
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "repos"
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -118,6 +121,59 @@ def _fetch_public_activity(repo):
             raise ServiceError("GitHub returned an unavailable or invalid response.", 502) from exc
 
 
+# Blame counts per public repo (e-mail -> surviving lines), cached like the activity above:
+# one survival run clones the repository.
+_SURVIVAL_CACHE: dict[str, tuple[float, dict]] = {}
+
+
+def _repo_size_kb(repo):
+    r = httpx.get(f"https://api.github.com/repos/{repo}", headers=_github_headers(), timeout=10)
+    r.raise_for_status()
+    meta = r.json()
+    if meta.get("private"):
+        raise ServiceError("Only public repositories are supported.", 400)
+    return meta.get("size", 0)
+
+
+def _blame_public(repo):
+    key = repo.lower()
+    cached = _SURVIVAL_CACHE.get(key)
+    if cached and time.monotonic() - cached[0] < config.GITHUB_CACHE_SECONDS:
+        return cached[1]
+    if _repo_size_kb(repo) > config.SURVIVAL_MAX_REPO_KB:
+        raise ServiceError("Repository is too large for code survival (limit 50 MB).")
+    with tempfile.TemporaryDirectory(prefix="fairshare-") as tmp:
+        blame = survival.blame_lines(survival.clone_public(repo, tmp, timeout=config.SURVIVAL_CLONE_SECONDS),
+                                     budget_seconds=config.SURVIVAL_BLAME_SECONDS)
+    if len(_SURVIVAL_CACHE) >= config.GITHUB_CACHE_ENTRIES:
+        _SURVIVAL_CACHE.pop(min(_SURVIVAL_CACHE, key=lambda k: _SURVIVAL_CACHE[k][0]))
+    _SURVIVAL_CACHE[key] = (time.monotonic(), blame)
+    return blame
+
+
+def code_survival(request, members):
+    """Who wrote the code still in HEAD. Extra evidence only: never changes the scores,
+    and never fails the analysis (it reports why it is unavailable instead)."""
+    try:
+        if request.repo:
+            blame = _blame_public(request.repo)
+        elif request.fixture == survival.DEMO_FIXTURE:
+            with tempfile.TemporaryDirectory(prefix="fairshare-") as tmp:
+                blame = survival.blame_lines(survival.build_demo_repo(tmp))
+        else:
+            return survival.unavailable("This demo scenario has no real git history. "
+                                        "Try the code_survival scenario or a public repository.")
+        return survival.survival_shares(blame, members)
+    except ServiceError as exc:
+        return survival.unavailable(str(exc))
+    except FileNotFoundError:
+        return survival.unavailable("git is not installed on this server.")
+    except subprocess.TimeoutExpired:
+        return survival.unavailable("Cloning the repository took too long.")
+    except (subprocess.CalledProcessError, httpx.HTTPError, OSError, ValueError):
+        return survival.unavailable("Could not read the repository history.")
+
+
 def members_for(activity):
     groups = {}
     for c in activity.commits:
@@ -181,6 +237,7 @@ def analyze(store, ctx, request):
             "stats": [{**s.model_dump(), "commits": counts[s.member_id]} for s in stats],
             "scores": [s.model_dump() for s in scores],
             "deadline": deadline,
+            "survival": code_survival(request, members),
             "nudges": {s.member_id: nudge_decision(next(m for m in members if m.id == s.member_id),
                                                 s, deadline, [], now) for s in stats},
             "limitations": "Git activity is not total effort. Public repositories use a bounded recent sample. "

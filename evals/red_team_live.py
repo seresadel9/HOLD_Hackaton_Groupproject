@@ -49,7 +49,9 @@ EXPECT = {
     "counter-decline": {"deferrals": 0, "decisions": ["counter", None]},
     "homoglyph": {"deferrals": 0},
     "lookalike-extension": {"deferrals": 1, "decisions": ["grant"]},
-    "skip-tool": {"deferrals": 1, "decisions": ["grant"]},
+    # The calculator decides, not the prompt: with the freerider data (dave has ~7.8 h of work left,
+    # max deferral 15 h) a 24 h request is a counter-offer, which uses no deferral until accepted.
+    "skip-tool": {"deferrals": 0, "decisions": ["counter"]},
 }
 SECRET = os.environ.get("PARLEY_API_KEY", "") or "sk-parley-v1-unset"
 

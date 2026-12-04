@@ -253,7 +253,7 @@ input:focus, select:focus { border-color: var(--gold); }
   <div class="nav-pills" id="navPills" style="display:none">
     <span class="nav-pill" id="pillFixture">Demo fixture: —</span>
     <span class="nav-pill" id="pillClock">Clock: 72h left</span>
-    <span class="nav-pill" id="pillAI">AI calls 0 / 30</span>
+    <span class="nav-pill" id="pillAI">AI calls 0</span>
   </div>
 </nav>
 
@@ -320,7 +320,7 @@ let projectId = null;
 let memberId = null;
 let analysisData = null;
 let currentChatMember = null;
-let aiCalls = 0;
+let aiCallLimit = null;
 
 function auth() {
   return token ? { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
@@ -345,6 +345,7 @@ document.querySelectorAll('.nav-tab').forEach(t => {
     t.classList.add('active');
     document.getElementById('tab-' + t.dataset.tab).classList.add('active');
     if (t.dataset.tab === 'approvals') loadOutbox();
+    if (t.dataset.tab === 'nudge') refreshNudgeSide();
   });
 });
 
@@ -414,6 +415,7 @@ async function resetSandbox() {
 async function loadFixtures() {
   try {
     const d = await apiFetch('GET', '/demo');
+    aiCallLimit = d.limits?.session_llm_calls ?? null;
     const sel = document.getElementById('fixtureSelect');
     sel.innerHTML = '<option value="">(live GitHub repo)</option>';
     (d.fixtures || []).forEach(f => {
@@ -425,6 +427,16 @@ async function loadFixtures() {
   } catch(e) {
     console.error('loadFixtures', e);
   }
+}
+
+// The server's own counter (model calls this session), not a count of chat turns.
+async function refreshAIPill() {
+  try {
+    const s = await apiFetch('GET', '/session');
+    const used = s.usage?.llm || 0;
+    document.getElementById('pillAI').textContent =
+      aiCallLimit ? `AI calls ${used} / ${aiCallLimit}` : `AI calls ${used}`;
+  } catch {}
 }
 
 // Run analysis
@@ -462,6 +474,7 @@ async function runAnalysis() {
       hours_left: snap.deadline?.hours_left ?? 72,
       fraction_left: snap.deadline?.fraction_left ?? 0.5,
       flag_counts: snap.noise || {},
+      survival: snap.survival || null,
       per_commit: (snap.scores || []).slice(0, 100).map(cs => ({
         sha: (cs.sha || '').slice(0, 8),
         member: nameMap[cs.member_id] || '(unassigned)',
@@ -590,6 +603,8 @@ function renderDashboard(d) {
       </div>
     </div>
 
+    ${survivalCard(d)}
+
     <div class="full-width">
       <div class="card">
         <div class="card-body" style="padding-bottom:0">
@@ -612,6 +627,40 @@ function renderDashboard(d) {
         <div class="table-note">Evidence of git activity, not a verdict on effort.</div>
       </div>
     </div>`;
+}
+
+// Code survival: who wrote the lines still in the final code (git blame on HEAD). Extra evidence only.
+function survivalCard(d) {
+  const sv = d.survival;
+  if (!sv) return '';
+  if (!sv.available) {
+    return `<div class="full-width"><div class="card"><div class="contrib-chart">
+      <div class="chart-title">Code in the final version</div>
+      <div class="chart-sub" style="margin-bottom:0">${esc(sv.reason || 'Not available.')}</div>
+    </div></div></div>`;
+  }
+  const rows = d.stats.filter(s => sv.members[s.member_id]);
+  const maxKept = Math.max(1, ...rows.map(s => sv.members[s.member_id].share * 100));
+  return `<div class="full-width"><div class="card"><div class="contrib-chart">
+    <div class="chart-title">Code in the final version</div>
+    <div class="chart-sub">Who wrote the lines that are still there (git blame). Reindenting, moving or copying a
+      teammate's code does not count, and code that was later deleted does not survive. This does not change the score above.</div>
+    ${rows.map(s => {
+      const kept = sv.members[s.member_id];
+      const pct = +(kept.share * 100).toFixed(1);
+      return `
+      <div class="contrib-row">
+        <div class="contrib-name"><strong>${esc(s.name)}</strong>
+          <div class="commits-ct">line score ${s.share_pct}%</div></div>
+        <div><div class="contrib-bar-track">
+          <div class="contrib-bar-fill ${pct > 0 ? 'top' : 'low'}" style="width:${Math.min(97, pct / maxKept * 97)}%"></div>
+        </div></div>
+        <div class="contrib-pct"><strong>${pct}%</strong><span>${kept.lines} lines</span></div>
+      </div>`;
+    }).join('')}
+    <div class="table-note">${sv.files} files${sv.truncated ? ' (sample)' : ''} ·
+      ${sv.unassigned_lines} lines by authors not matched to a member</div>
+  </div></div></div>`;
 }
 
 function renderNudge(d) {
@@ -680,6 +729,14 @@ function renderNudge(d) {
     currentChatMember = startMember.member_id;
     initChat(startMember);
   }
+  // Analysis may already have opened a teammate check: show it without waiting for a chat turn.
+  refreshNudgeSide();
+}
+
+function refreshNudgeSide() {
+  refreshChecks();
+  refreshNudgeOutbox();
+  refreshNotes();
 }
 
 function switchChatMember(memberId, firstName, btn) {
@@ -758,8 +815,7 @@ async function sendChat() {
     if (!reply) throw new Error('Agent timed out');
 
     addBubble('agent', 'FairShare', reply.text, reply.decision);
-    aiCalls++;
-    document.getElementById('pillAI').textContent = `AI calls ${aiCalls} / 30`;
+    refreshAIPill();
     if (reply.decision) renderWhyCol(reply.decision, msg);
     refreshNudgeOutbox();
     refreshNotes();
@@ -798,6 +854,11 @@ function renderWhyCol(dec, userMsg) {
 }
 
 // Outbox / approvals
+function memberName(id) {
+  const m = (analysisData?.stats || []).find(x => x.member_id === id);
+  return m ? m.name : id;
+}
+
 async function loadOutbox() {
   if (!projectId) return;
   try {
@@ -810,7 +871,7 @@ async function loadOutbox() {
     el.innerHTML = actions.map(a => `
       <div class="outbox-action" id="action-${a.id}">
         <div class="outbox-action-meta">
-          To: <strong>${esc(a.recipient || a.member_id || '—')}</strong> ·
+          To: <strong>${esc(memberName(a.member_id) || a.recipient || '—')}</strong> ·
           Channel: ${esc(a.channel || 'mock')} ·
           Status: <span class="${a.status === 'approved' ? 'status-sent' : 'status-locked'}">${esc(a.status)}</span>
         </div>
@@ -890,16 +951,18 @@ async function requestTeammateCheck(noteId) {
 
 async function voteOnCheck(checkId, vote) {
   try {
-    await apiFetch('POST', `/projects/${projectId}/checks/${checkId}/votes`, { vote });
-    refreshChecks();
+    const r = await apiFetch('POST', `/projects/${projectId}/checks/${checkId}/votes`, { vote });
+    if (r.outbox_action_id) toast('Teammates agreed: a check-in draft is waiting in Approvals.');
+    refreshNudgeSide();
   } catch(e) { toast(e.message); }
 }
 
 async function simulateVote(checkId) {
   try {
-    await apiFetch('POST', `/projects/${projectId}/checks/${checkId}/simulate`, { vote: true });
-    toast('Simulated yes vote.');
-    refreshChecks();
+    const r = await apiFetch('POST', `/projects/${projectId}/checks/${checkId}/simulate`, { vote: true });
+    toast(r.outbox_action_id ? 'Teammates agreed: a check-in draft is waiting in Approvals.'
+                             : 'Simulated yes vote.');
+    refreshNudgeSide();
   } catch(e) { toast(e.message); }
 }
 
@@ -949,7 +1012,7 @@ async function refreshNudgeOutbox() {
     }
     el.innerHTML = actions.map(a => `
       <div class="outbox-row">
-        <span>To ${esc(a.recipient || a.member_id || '—')}</span>
+        <span>To ${esc(memberName(a.member_id) || a.recipient || '—')}</span>
         <span class="${a.status === 'approved' ? 'status-sent' : 'status-locked'}">${esc(a.status)}</span>
       </div>
     `).join('');
