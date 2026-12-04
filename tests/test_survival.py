@@ -99,3 +99,16 @@ def test_large_repo_or_missing_git_degrades_without_failing_analysis(app, monkey
     monkeypatch.setattr(survival, "clone_public", lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError()))
     snap = app.post(f"/projects/{app.pid}/analysis", json={"repo": "other/repo"}, headers=app.hdrs).json()
     assert snap["survival"]["reason"] == "git is not installed on this server." and snap["stats"]
+
+
+def test_demo_survival_works_without_git_using_the_recorded_real_blame(app, monkeypatch):
+    # The recorded file must be exactly what git blame gives today (regenerate with
+    # scripts/build_survival_fixture.py if the demo history changes).
+    import json, tempfile
+    with tempfile.TemporaryDirectory() as d:
+        live = survival.blame_lines(survival.build_demo_repo(d))
+    assert json.loads(survival.DEMO_BLAME_FILE.read_text()) == live
+    # A server without git (Railway's default image) still shows the demo card.
+    monkeypatch.setattr(survival, "build_demo_repo", lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError()))
+    snap = app.post(f"/projects/{app.pid}/analysis", json={"fixture": "code_survival"}, headers=app.hdrs).json()
+    assert snap["survival"]["available"] and snap["survival"]["total_lines"] == sum(live["lines"].values())

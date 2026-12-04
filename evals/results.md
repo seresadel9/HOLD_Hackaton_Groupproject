@@ -1,5 +1,5 @@
 # Eval Results
-Generated: 2026-12-03 18:28
+Generated: 2026-12-03 23:19
 Development regression cases, not held-out agent performance. MAE is N/A where a fixture has no expected shares: that means not measured, not zero error.
 
 ## 12.1 Contribution Accuracy

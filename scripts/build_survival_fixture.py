@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.gpa.tools.survival import DEMO_AUTHORS, build_demo_repo
+from src.gpa.tools.survival import DEMO_AUTHORS, DEMO_BLAME_FILE, blame_lines, build_demo_repo
 
 OUT = Path(__file__).resolve().parents[1] / "fixtures" / "repos" / "code_survival.json"
 
@@ -23,6 +23,8 @@ def main():
     login = {email: name for name, email in DEMO_AUTHORS.items()}
     with tempfile.TemporaryDirectory() as d:
         repo = build_demo_repo(d)
+        DEMO_BLAME_FILE.parent.mkdir(parents=True, exist_ok=True)
+        DEMO_BLAME_FILE.write_text(json.dumps(blame_lines(repo), indent=2, sort_keys=True) + "\n")
         commits = []
         for line in git(repo, "log", "--reverse", "--format=%H|%ae|%aI|%P").splitlines():
             sha, email, date, parents = line.split("|")
@@ -37,7 +39,7 @@ def main():
                             "files": files})
     OUT.write_text(json.dumps({"repo": "demo/code_survival", "commits": commits, "reviews": [],
                                "truncated": False}, indent=2) + "\n")
-    print(f"wrote {OUT} ({len(commits)} commits)")
+    print(f"wrote {OUT} ({len(commits)} commits) and {DEMO_BLAME_FILE.name}")
 
 
 if __name__ == "__main__":

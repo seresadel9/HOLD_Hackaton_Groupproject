@@ -23,6 +23,9 @@ from src.gpa.tools.identities import merge_identities
 from src.gpa.tools.scoring import _is_ignored_path, _is_meaningful
 
 DEMO_FIXTURE = "code_survival"
+# Real `git blame` output for the demo history, recorded by scripts/build_survival_fixture.py.
+# Used only when the server has no git binary; tests check it equals a live run.
+DEMO_BLAME_FILE = Path(__file__).resolve().parents[3] / "fixtures" / "survival" / "code_survival_blame.json"
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.][A-Za-z0-9_.-]*$")
 MAX_FILES = 200
 BLAME_TIMEOUT = 5
@@ -176,3 +179,16 @@ def build_demo_repo(dest: str | Path) -> Path:
                "GIT_COMMITTER_NAME": who, "GIT_COMMITTER_EMAIL": DEMO_AUTHORS[who], "GIT_COMMITTER_DATE": when}
         _git(["commit", "--quiet", "-m", message], cwd=repo, env=env)
     return repo
+
+
+def demo_blame() -> dict:
+    """Blame the demo history live; without git on the server, use the recorded real run."""
+    import json
+    import tempfile
+    try:
+        with tempfile.TemporaryDirectory(prefix="fairshare-") as tmp:
+            return blame_lines(build_demo_repo(tmp))
+    except FileNotFoundError:
+        if not DEMO_BLAME_FILE.exists():
+            raise
+        return json.loads(DEMO_BLAME_FILE.read_text())

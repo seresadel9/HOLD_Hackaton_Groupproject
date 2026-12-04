@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿﻿﻿﻿﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
@@ -368,7 +368,7 @@ input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px v
 .time-card-label { font-size: 0.75rem; color: var(--muted); font-weight: 500; text-align: center; }
 .time-card-sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; text-align: center; }
 
-.insights-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+.insights-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 20px; }
 .insight-card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 16px 18px;
@@ -642,6 +642,7 @@ code { font-family: 'Courier New', monospace; font-size: 0.8rem; color: var(--mu
           <div class="form-group">
             <label>GitHub repo (leave blank to use a demo scenario)</label>
             <input type="text" id="repoInput" placeholder="owner/repo" />
+            <div style="font-size:0.72rem;color:var(--muted);margin-top:5px">Must be a <strong>public</strong> repository.</div>
           </div>
         </div>
 
@@ -1007,7 +1008,7 @@ async function runAnalysis() {
       fraction_left: snap.deadline?.fraction_left ?? 0.5,
       flag_counts: snap.noise || {},
       survival: snap.survival || null,
-      fixture: fixture || repo,
+      fixture: repo || fixture,   // the server analyses the repo when one is given, so label it
       per_commit: (snap.scores || []).slice(0, 100).map(cs => ({
         sha: (cs.sha || '').slice(0, 8),
         member: nameMap[cs.member_id] || '(unassigned)',
@@ -1152,13 +1153,6 @@ function renderDashboard(d) {
           <div class="insight-desc">${flagged === 0 ? 'Everyone above fair share' : flagged === 1 ? '1 member needs attention' : `${flagged} members need attention`}</div>
         </div>
         <div class="insight-card">
-          <div class="insight-label">Highest contributor</div>
-          ${(() => {
-            const top = [...d.stats].sort((a,b) => b.share_pct - a.share_pct)[0];
-            return top ? `<div class="insight-val ok">${top.share_pct}%</div><div class="insight-desc">${esc(top.name.split(' ')[0])} leads the team</div>` : '<div class="insight-val">—</div>';
-          })()}
-        </div>
-        <div class="insight-card">
           <div class="insight-label">Noise filtered</div>
           <div class="insight-val neutral">${Object.values(d.flag_counts).reduce((a,b)=>a+b,0)}</div>
           <div class="insight-desc">${Object.values(d.flag_counts).reduce((a,b)=>a+b,0) === 0
@@ -1227,6 +1221,11 @@ function renderDashboard(d) {
           </div>
         </div>
       </div>
+      <div style="margin-top:16px;padding:12px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);font-size:0.75rem;color:var(--muted);line-height:1.6">
+        <strong style="color:var(--text2)">Seeing "Contributor 1" or "Contributor 2" instead of a name?</strong>
+        That happens when a commit email isn&#39;t linked to a GitHub account.
+        Fix it by going to <strong>GitHub &#8594; Settings &#8594; Emails</strong> and adding the email address you commit with. Once verified, your name will show up correctly.
+      </div>
     </div>`;
 }
 
@@ -1254,7 +1253,7 @@ function survivalCard(d) {
       return `
       <div class="survival-row">
         ${avEl(s.name, i, 'av-sm')}
-        <div class="contrib-name"><strong>${esc(s.name.split(' ')[0])}</strong></div>
+        <div class="contrib-name"><strong>${esc(s.name.split(' ')[0])}</strong><div class="contrib-sub">line score ${s.share_pct}%</div></div>
         <div><div class="contrib-bar-track">
           <div class="contrib-bar-fill ${pct > 0 ? 'top' : 'bad'}" style="width:${Math.min(97, pct / maxKept * 97)}%"></div>
         </div></div>
@@ -1294,6 +1293,7 @@ function renderNudge(d) {
         </div>
 
         <div class="chat-container">
+          <div id="chatContextBar" style="padding:6px 12px;font-size:0.68rem;color:var(--muted);border-bottom:1px solid var(--border);background:var(--surface2);border-radius:var(--radius-sm) var(--radius-sm) 0 0;display:none"></div>
           <div class="chat-messages" id="chatMessages"></div>
           <div class="chat-input-row">
             <input type="text" id="chatInputField" placeholder="Ask about your status, blockers, or a deferral…" onkeydown="if(event.key==='Enter')sendChat()" />
@@ -1325,6 +1325,11 @@ function renderNudge(d) {
           </div>
         </div>
       </div>
+      <div style="margin-top:16px;padding:12px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);font-size:0.75rem;color:var(--muted);line-height:1.6">
+        <strong style="color:var(--text2)">Seeing "Contributor 1" or "Contributor 2" instead of a name?</strong>
+        That happens when a commit email isn&#39;t linked to a GitHub account.
+        Fix it by going to <strong>GitHub &#8594; Settings &#8594; Emails</strong> and adding the email address you commit with. Once verified, your name will show up correctly.
+      </div>
     </div>`;
 
   // Clear sidebar panels before fetching fresh data so old state never shows.
@@ -1348,31 +1353,33 @@ function refreshNudgeSide() {
 }
 
 async function switchChatMember(memberId, firstName, btn) {
+  if (!projectId) { toast('Session not ready yet — wait a moment'); return; }
   document.querySelectorAll('.act-chip').forEach(c => c.classList.remove('active'));
   btn.classList.add('active');
   currentChatMember = memberId;
   document.getElementById('whyCol').innerHTML = '';
-  try {
-    const res = await fetch('/sandbox/sessions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ member_id: memberId }),
-    });
-    const data = await res.json();
-    token = data.token;
-    projectId = data.project_id;
-    await runAnalysis();
-    const s = analysisData?.stats.find(x => x.member_id === memberId);
-    if (s) initChat(s);
-  } catch (e) {
-    const s = analysisData?.stats.find(x => x.member_id === memberId);
-    if (s) initChat(s);
-  }
+  // Reuse the current sandbox session. Creating a new session per click used up the
+  // 12-sessions-per-IP daily limit, and on a 429 it wiped token/projectId ("Session not ready").
+  if (!analysisData) await runAnalysis();
+  // Tell the backend who we are now, so chat, votes and notes really belong to this member.
+  try { await apiFetch('POST', '/sandbox/act-as', { member_id: memberId }); }
+  catch (e) { toast(e.message); }
+  refreshNudgeSide();
+  const s = analysisData?.stats.find(x => x.member_id === memberId);
+  if (s) initChat(s);
+  else toast('Run analysis first, then pick a teammate');
 }
 
 function initChat(s) {
   document.getElementById('chatMessages').innerHTML = '';
   chatTurnCount = 0;
+  const ctxBar = document.getElementById('chatContextBar');
+  if (ctxBar && analysisData) {
+    const src = analysisData.fixture ? esc(analysisData.fixture) : (analysisData.repo ? esc(analysisData.repo) : 'sandbox');
+    const hrs = Math.round(analysisData.hours_left);
+    ctxBar.innerHTML = `Source: ${src}&nbsp;&nbsp;·&nbsp;&nbsp;${hrs}h until deadline`;
+    ctxBar.style.display = '';
+  }
   const first = s.name.split(' ')[0];
   const hours = Math.round(analysisData.hours_left);
   let greeting;
@@ -1660,7 +1667,8 @@ async function refreshChecks() {
   if (!el) return;
   try {
     const data = await apiFetch('GET', `/projects/${projectId}/checks`);
-    const checks = data.checks || [];
+    // Expired checks are history (e.g. from an earlier scenario); show only live ones.
+    const checks = (data.checks || []).filter(c => c.status !== 'expired');
     if (!checks.length) {
       el.innerHTML = '<div class="sidebar-empty">No checks yet.</div>';
       return;
@@ -1678,7 +1686,10 @@ async function refreshChecks() {
             ${c.can_vote
               ? `<button class="quick-reply-btn" onclick="voteOnCheck('${c.id}', true)">Yes</button>
                  <button class="quick-reply-btn" onclick="voteOnCheck('${c.id}', false)">No</button>`
-              : `<span style="font-size:0.75rem;color:var(--muted);font-style:italic">You've already voted — a second teammate's vote is needed.</span>`
+              : `<span style="font-size:0.75rem;color:var(--muted);font-style:italic">${
+                  c.about_you ? "This question is about you, so only your teammates vote."
+                  : c.my_vote !== null && c.my_vote !== undefined ? `You voted ${c.my_vote ? 'yes' : 'no'}. Waiting for another teammate.`
+                  : "You can't vote on this one."}</span>`
             }
           </div>
           <button class="quick-reply-btn" style="font-size:0.7rem;opacity:0.65" onclick="simulateVote('${c.id}')">Simulate teammate yes (sandbox)</button>
@@ -1809,6 +1820,11 @@ function renderReport(d) {
           </div>
 
         </div>
+      </div>
+      <div style="margin-top:16px;padding:12px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);font-size:0.75rem;color:var(--muted);line-height:1.6">
+        <strong style="color:var(--text2)">Seeing "Contributor 1" or "Contributor 2" instead of a name?</strong>
+        That happens when a commit email isn&#39;t linked to a GitHub account.
+        Fix it by going to <strong>GitHub &#8594; Settings &#8594; Emails</strong> and adding the email address you commit with. Once verified, your name will show up correctly.
       </div>
     </div>`;
 }
