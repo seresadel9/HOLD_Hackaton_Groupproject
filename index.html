@@ -1712,9 +1712,7 @@ async function refreshNotes() {
             : (n.confirmed ? ' · <span class="note-confirmed">✓ confirmed</span>' : '')}
         </div>
         ${n.member_id !== proj.member_id ? ''
-          : n.confirmed && n.shared
-            ? `<button class="btn btn-ghost btn-xs" data-action="ask-teammates" data-note-id="${esc(n.id)}">Ask teammates</button>`
-            : (!n.confirmed ? `<button class="btn btn-ghost btn-xs" data-action="confirm-note" data-note-id="${esc(n.id)}">Confirm &amp; share</button>` : '')}
+          : (!n.confirmed ? `<button class="btn btn-ghost btn-xs" data-action="confirm-note" data-note-id="${esc(n.id)}">Confirm &amp; share</button>` : '')}
       </div>
     `).join('');
   } catch {}
@@ -1759,8 +1757,9 @@ async function refreshChecks() {
   if (!el) return;
   try {
     const data = await apiFetch('GET', `/projects/${projectId}/checks`);
-    // Expired checks are history (e.g. from an earlier scenario); show only live ones.
-    const checks = (data.checks || []).filter(c => c.status !== 'expired');
+    // Only show nudge checks (auto-generated from fair share). Work-claim checks
+    // are linked to notes and shown separately; they don't belong here.
+    const checks = (data.checks || []).filter(c => c.kind === 'nudge' && c.status !== 'expired');
     if (!checks.length) {
       el.innerHTML = '<div class="sidebar-empty">No checks yet.</div>';
       return;
