@@ -1415,8 +1415,15 @@ function renderNudge(d) {
   if (startMember) {
     currentChatMember = startMember.member_id;
     initChat(startMember);
+    // After QA commit (scored filter on _member_ids), the backend session may still be pointing
+    // at an unscored fixture coordinator. Switch to a scored member before fetching checks so
+    // can_vote comes back true for that member.
+    apiFetch('POST', '/sandbox/act-as', { member_id: startMember.member_id })
+      .then(() => refreshNudgeSide())
+      .catch(() => refreshNudgeSide());
+  } else {
+    refreshNudgeSide();
   }
-  refreshNudgeSide();
 }
 
 function refreshNudgeSide() {
