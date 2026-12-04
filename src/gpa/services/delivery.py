@@ -73,6 +73,13 @@ def propose(store, ctx, member_id, body, channel="mock", source_id=None):
         return dict(con.execute("SELECT * FROM actions WHERE id=?", (aid,)).fetchone())
 
 
+def _not_your_own(ctx, row):
+    """F4: the recipient of a draft never edits, approves or rejects it. In the sandbox,
+    switch to another member (Act as) to review a message addressed to you."""
+    if row["member_id"] == ctx.member_id:
+        raise ServiceError("This message is addressed to you, so another coordinator must review it.", 403)
+
+
 def edit(store, ctx, aid, body):
     if ctx.role != "coordinator":
         raise ServiceError("Coordinator approval is required.", 403)
@@ -80,6 +87,7 @@ def edit(store, ctx, aid, body):
         row = con.execute("SELECT * FROM actions WHERE id=? AND project_id=?", (aid, ctx.project_id)).fetchone()
         if not row:
             raise ServiceError("Action not found.", 404)
+        _not_your_own(ctx, row)
         if row["status"] not in {"pending", "approved", "rejected"}:
             raise ServiceError("This action can no longer be edited.", 409)
         fp = fingerprint(ctx.project_id, row["member_id"], row["channel"], row["recipient"], body)
@@ -94,6 +102,7 @@ def approve(store, ctx, aid, expected_fingerprint):
         row = con.execute("SELECT * FROM actions WHERE id=? AND project_id=?", (aid, ctx.project_id)).fetchone()
         if not row:
             raise ServiceError("Action not found.", 404)
+        _not_your_own(ctx, row)
         action = dict(row)
         if action["fingerprint"] != expected_fingerprint:
             raise ServiceError("Draft changed. Review the latest recipient and content.", 409)
@@ -161,6 +170,9 @@ def reject(store, ctx, aid):
     if ctx.role != "coordinator":
         raise ServiceError("Coordinator approval is required.", 403)
     with store.db.transaction() as con:
+        row = con.execute("SELECT member_id FROM actions WHERE id=? AND project_id=?", (aid, ctx.project_id)).fetchone()
+        if row:
+            _not_your_own(ctx, row)
         result = con.execute("UPDATE actions SET status='rejected' WHERE id=? AND project_id=? AND status='pending'",
                              (aid, ctx.project_id))
         if not result.rowcount:

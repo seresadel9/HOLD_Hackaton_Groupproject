@@ -18,7 +18,7 @@ import pytz
 from src.gpa import config
 from src.gpa.contracts import RequestContext
 from src.gpa.services.delivery import propose
-from src.gpa.storage.repository import ServiceError
+from src.gpa.storage.repository import SUPERSEDED, ServiceError
 
 
 def _today():
@@ -31,7 +31,9 @@ def open_nudge_checks(store, ctx, members, stats, deadline):
     opted = {m.id for m in members if m.opted_in}
     hours_left = deadline.get("hours_left", 0) or 0
     flagged = [s for s in stats if s.flagged_low and s.member_id in opted and hours_left > 0]
-    store.expire_open_nudge_checks(ctx, {s.member_id for s in flagged})
+    # F20: checks about members who caught up, or whose numbers changed, are expired.
+    store.supersede_nudge_checks(ctx, {s.member_id: (round(s.share * 100, 1), round(s.fair_share * 100, 1))
+                                       for s in flagged})
     opened = []
     for s in flagged:
         per = deadline.get("per_member", {}).get(s.member_id, {})
@@ -44,7 +46,16 @@ def open_nudge_checks(store, ctx, members, stats, deadline):
         question = (f"{facts['name']} is at {facts['share_pct']:.1f}% of the work against a "
                     f"{facts['fair_pct']:.0f}% fair share, with {facts['hours_left']:.0f}h to the deadline. "
                     f"Should FairShare draft a {facts['tone']} check-in for them?")
-        opened.append(store.open_peer_check(ctx, s.member_id, "nudge", f"nudge:{_today()}", question, facts))
+        # The numbers are part of the key: same evidence -> the same check (and its votes) is kept;
+        # new evidence -> a new check that needs a new vote.
+        source = f"nudge:{_today()}:{facts['share_pct']}:{facts['fair_pct']}"
+        cid = store.open_peer_check(ctx, s.member_id, "nudge", source, question, facts)
+        opened.append(cid)
+        # F2: re-analysis rejected every pending draft. If the team had already confirmed this
+        # check (same numbers), make a fresh pending draft instead of losing the decision.
+        confirmed = store.confirmed_nudge_check(ctx, s.member_id)
+        if confirmed and confirmed["id"] == cid:
+            _draft(store, ctx, confirmed)
     return opened
 
 
@@ -76,6 +87,20 @@ def outbox_tag(check_id, member_id):
     return f"peercheck:{check_id}:{member_id}"
 
 
+def _fresh_tag(store, ctx, check):
+    """F2: the draft tag for a confirmed check. If its draft was thrown away by a re-analysis
+    (not by a person), use a new tag so a fresh draft can be made. A draft a coordinator
+    rejected, or one already approved/sent, is returned as is (no duplicate)."""
+    base = outbox_tag(check["id"], check["subject_member_id"])
+    tag = base
+    for n in range(1, 100):
+        old = store.action_by_source(ctx, tag)
+        if not old or not (old["status"] == "rejected" and old["detail"] == SUPERSEDED):
+            return tag
+        tag = f"{base}:redraft{n}"
+    raise ServiceError("Too many redrafts for this check.", 429)
+
+
 def _draft(store, ctx, check):
     facts = check["facts"]
     body = checkin_text(facts["share_pct"] / 100, facts["fair_pct"] / 100)
@@ -83,8 +108,7 @@ def _draft(store, ctx, check):
     # and the draft still waits in the outbox for the coordinator's approval.
     system = RequestContext(project_id=ctx.project_id, member_id=ctx.member_id,
                             session_hash=ctx.session_hash, role="coordinator", mode=ctx.mode)
-    return propose(store, system, check["subject_member_id"], body,
-                   source_id=outbox_tag(check["id"], check["subject_member_id"]))
+    return propose(store, system, check["subject_member_id"], body, source_id=_fresh_tag(store, ctx, check))
 
 
 def draft_checkin(store, ctx, member_id):
@@ -117,6 +141,10 @@ def simulate_vote(store, ctx, check_id, value):
         raise ServiceError("Simulated teammates exist only in the sandbox.", 403)
     if ctx.role != "coordinator":
         raise ServiceError("Only the sandbox coordinator may simulate teammates.", 403)
+    if store.peer_check(ctx, check_id)["subject_member_id"] == ctx.member_id:
+        # F4: the person a check is about cannot produce votes on it, simulated or not.
+        raise ServiceError("This check is about you, so you can't simulate votes on it. "
+                           "Switch to a teammate first.", 403)
     voter = store.next_simulated_voter(ctx, check_id)
     return vote(store, ctx, check_id, value, voter_member_id=voter, simulated=True)
 

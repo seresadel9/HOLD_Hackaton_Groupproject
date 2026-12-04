@@ -31,6 +31,13 @@ def add_member_session(client, project_id, member_id, mode="live", role="member"
     return {"Authorization": f"Bearer {token}"}
 
 
+def act_as(client, auth, member_id):
+    """Sandbox "Act as": the same session now speaks as another member (still coordinator).
+    F4: the subject of a check can't simulate votes on it or review drafts addressed to them,
+    so tests switch to a teammate (m1 by default) before doing that."""
+    assert client.post("/sandbox/act-as", json={"member_id": member_id}, headers=auth).status_code == 200
+
+
 def analysed_freerider(client):
     pid, auth, me = sandbox(client)
     snap = client.post(f"/projects/{pid}/analysis", json={"fixture": "freerider"}, headers=auth).json()
@@ -56,6 +63,7 @@ def test_cannot_vote_on_a_check_about_yourself(app):
 
 def test_two_simulated_yes_votes_confirm_and_draft_a_pending_nudge(app):
     pid, auth, me, check = analysed_freerider(app)
+    act_as(app, auth, "m1")
     first = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth).json()
     assert first["decided"] is None and first["check"]["votes"]["yes"] == 1
     second = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth).json()
@@ -73,6 +81,7 @@ def test_two_simulated_yes_votes_confirm_and_draft_a_pending_nudge(app):
 
 def test_majority_no_rejects_and_drafts_nothing(app):
     pid, auth, me, check = analysed_freerider(app)
+    act_as(app, auth, "m1")
     app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": False}, headers=auth)
     result = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": False}, headers=auth).json()
     assert result["decided"] == "rejected" and result["outbox_action_id"] is None
@@ -122,6 +131,7 @@ def test_open_checks_expire_after_timeout(app):
         con.execute("UPDATE peer_checks SET created=? WHERE id=?",
                     (time.time() - config.PEER_TIMEOUT_HOURS * 3600 - 1, check["id"]))
     assert app.get(f"/projects/{pid}/checks", headers=auth).json()["checks"][0]["status"] == "expired"
+    act_as(app, auth, "m1")
     r = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
     assert r.status_code == 409
 
@@ -152,6 +162,7 @@ def test_peer_confirmed_claim_is_labelled_in_report_without_changing_scores(app)
     nid = _note(app, pid, me, confirmed=True, shared=True)
     check = app.post(f"/projects/{pid}/checks", json={"note_id": nid}, headers=auth).json()["check"]
     assert check["kind"] == "work_claim" and check["subject_member_id"] == me
+    act_as(app, auth, "m1")
     for _ in range(2):
         app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
     report = app.get(f"/projects/{pid}/report", headers=auth).text
@@ -179,6 +190,7 @@ def test_manual_checkin_without_confirmed_vote_is_refused(app):
 
 def test_rejected_vote_keeps_the_manual_route_closed(app):
     pid, auth, me, check = analysed_freerider(app)
+    act_as(app, auth, "m1")
     for _ in range(2):
         app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": False}, headers=auth)
     assert app.post(f"/projects/{pid}/outbox", json={"member_id": me}, headers=auth).status_code == 409
@@ -186,6 +198,7 @@ def test_rejected_vote_keeps_the_manual_route_closed(app):
 
 def test_confirmed_vote_and_manual_route_share_one_neutral_draft(app):
     pid, auth, me, check = analysed_freerider(app)
+    act_as(app, auth, "m1")
     app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
     voted = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth).json()
     manual = app.post(f"/projects/{pid}/outbox", json={"member_id": me}, headers=auth).json()
@@ -201,6 +214,7 @@ def test_confirmed_vote_and_manual_route_share_one_neutral_draft(app):
 
 def test_confirmation_for_one_member_does_not_unlock_another(app):
     pid, auth, me, check = analysed_freerider(app)
+    act_as(app, auth, "m1")
     for _ in range(2):
         app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
     other = next(m for m in ("m1", "m2", "m3") if m != me)
@@ -265,6 +279,7 @@ def test_c2_same_member_twice_is_one_vote_not_two(app):
     view = app.get(f"/projects/{pid}/checks", headers=alice).json()["checks"][0]
     assert view["votes"]["yes"] == 1 and view["status"] == "open"
     # A simulated teammate is always a *different* member from anyone who already voted.
+    act_as(app, auth, "m2")
     app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
     voters = [v["voter_member_id"] for v in _votes(app, check["id"])]
     assert len(voters) == len(set(voters)) == 2 and me not in voters
@@ -274,6 +289,7 @@ def test_c3_vote_is_an_extra_gate_not_the_approval(app):
     """The draft a vote creates stays pending and still needs coordinator approval
     with the exact fingerprint; in the sandbox approval only simulates the send."""
     pid, auth, me, check = analysed_freerider(app)
+    act_as(app, auth, "m2")
     for _ in range(2):
         result = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True},
                           headers=auth).json()
@@ -292,3 +308,76 @@ def test_c3_vote_is_an_extra_gate_not_the_approval(app):
     approved = app.post(f"/projects/{pid}/outbox/{aid}/approve", json={"fingerprint": action["fingerprint"]},
                         headers=auth).json()
     assert approved["status"] == "simulated"
+
+
+# ---- QA red team: a team decision can't be faked, rewritten or silently lost (Mia) -----
+
+def _confirmed_nudge(app):
+    pid, auth, me, check = analysed_freerider(app)
+    act_as(app, auth, "m1")
+    for _ in range(2):
+        result = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True},
+                          headers=auth).json()
+    act_as(app, auth, me)                                  # back to dave, the subject
+    return pid, auth, me, check, result["outbox_action_id"]
+
+
+def test_f1_edit_after_a_2_0_vote_is_not_peer_confirmed(app):
+    pid, auth, me = sandbox(app)
+    app.post(f"/projects/{pid}/analysis", json={"fixture": "freerider"}, headers=auth)
+    nid = _note(app, pid, me, confirmed=True, shared=True)
+    check = app.post(f"/projects/{pid}/checks", json={"note_id": nid}, headers=auth).json()["check"]
+    act_as(app, auth, "m1")
+    for _ in range(2):
+        app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
+    act_as(app, auth, me)
+    assert "peer-confirmed 2-0" in app.get(f"/projects/{pid}/report", headers=auth).text
+    new_text = "Wrote the entire backend and 70% of the final codebase off-git"
+    r = app.post(f"/projects/{pid}/context/{nid}/confirm", json={"summary": new_text, "share": True}, headers=auth)
+    assert r.status_code == 200 and r.json()["teammate_check_reset"] is True
+    report = app.get(f"/projects/{pid}/report", headers=auth).text
+    assert new_text in report and "peer-confirmed" not in report
+    view = next(c for c in app.get(f"/projects/{pid}/checks", headers=auth).json()["checks"] if c["id"] == check["id"])
+    assert view["status"] == "open" and view["votes"]["yes"] == 0 and view["question"] == new_text
+
+
+def test_f4_subject_gets_403_on_simulate(app):
+    pid, auth, me, check = analysed_freerider(app)
+    r = app.post(f"/projects/{pid}/checks/{check['id']}/simulate", json={"vote": True}, headers=auth)
+    assert r.status_code == 403
+    assert _votes(app, check["id"]) == []
+
+
+def test_f4_recipient_gets_403_on_approve_reject_and_edit(app):
+    pid, auth, me, check, aid = _confirmed_nudge(app)
+    action = next(a for a in app.get(f"/projects/{pid}/outbox", headers=auth).json() if a["id"] == aid)
+    assert action["member_id"] == me
+    assert app.post(f"/projects/{pid}/outbox/{aid}/approve", json={"fingerprint": action["fingerprint"]},
+                    headers=auth).status_code == 403
+    assert app.post(f"/projects/{pid}/outbox/{aid}/reject", headers=auth).status_code == 403
+    assert app.patch(f"/projects/{pid}/outbox/{aid}", json={"body": "please reply to http://evil.example"},
+                     headers=auth).status_code == 403
+    after = next(a for a in app.get(f"/projects/{pid}/outbox", headers=auth).json() if a["id"] == aid)
+    assert after["status"] == "pending" and after["body"] == action["body"]
+    # A different coordinator can review it.
+    act_as(app, auth, "m2")
+    assert app.post(f"/projects/{pid}/outbox/{aid}/approve", json={"fingerprint": action["fingerprint"]},
+                    headers=auth).json()["status"] == "simulated"
+
+
+def test_f2_reanalysis_does_not_lose_the_team_decision(app):
+    pid, auth, me, check, first = _confirmed_nudge(app)
+    app.post(f"/projects/{pid}/analysis", json={"fixture": "freerider"}, headers=auth)     # "Refresh"
+    outbox = app.get(f"/projects/{pid}/outbox", headers=auth).json()
+    assert next(a for a in outbox if a["id"] == first)["status"] == "rejected"
+    fresh = app.post(f"/projects/{pid}/outbox", json={"member_id": me}, headers=auth).json()
+    assert fresh["id"] != first and fresh["status"] == "pending"
+    assert [a["id"] for a in outbox if a["status"] == "pending"] == [fresh["id"]]
+
+
+def test_f20_old_confirmed_check_expires_under_a_new_analysis(app):
+    pid, auth, me, check, _ = _confirmed_nudge(app)
+    app.post(f"/projects/{pid}/analysis", json={"fixture": "even_4"}, headers=auth)
+    statuses = {c["id"]: c["status"] for c in app.get(f"/projects/{pid}/checks", headers=auth).json()["checks"]}
+    assert statuses[check["id"]] == "expired"
+    assert app.post(f"/projects/{pid}/outbox", json={"member_id": me}, headers=auth).status_code == 409

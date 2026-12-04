@@ -1777,7 +1777,9 @@ async function refreshChecks() {
                   : "You can't vote on this one."}</span>`
             }
           </div>
-          <button class="quick-reply-btn" style="font-size:0.7rem;opacity:0.65" onclick="simulateVote('${c.id}')">Simulate teammate yes (sandbox)</button>
+          ${c.about_you
+            ? `<span style="font-size:0.7rem;color:var(--muted)">To simulate teammates, switch to another member first.</span>`
+            : `<button class="quick-reply-btn" style="font-size:0.7rem;opacity:0.65" onclick="simulateVote('${c.id}')">Simulate teammate yes (sandbox)</button>`}
         </div>` : ''}
       </div>
     `).join('');
