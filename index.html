@@ -89,6 +89,20 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .blob { animation: none; }
 }
+
+/* ── CURSOR GLOW ──────────────────────────────────── */
+.cursor-glow {
+  position: fixed; pointer-events: none; z-index: 0;
+  width: 340px; height: 340px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(99,102,241,0.12) 0%, transparent 70%);
+  transform: translate(-50%, -50%);
+  transition: left 0.08s linear, top 0.08s linear;
+  will-change: left, top;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cursor-glow { display: none; }
+}
 /* Ensure all page content sits above blobs */
 nav.topnav, .panel, #toast, .loading-overlay, .demo-popover { position: relative; z-index: 1; }
 nav.topnav { z-index: 100; }
@@ -551,6 +565,8 @@ code { font-family: 'Courier New', monospace; font-size: 0.8rem; color: var(--mu
 </style>
 </head>
 <body>
+
+<div class="cursor-glow" id="cursorGlow" aria-hidden="true"></div>
 
 <div class="blob-layer" aria-hidden="true">
   <div class="blob blob-1"></div>
@@ -1792,6 +1808,23 @@ function mdToHtml(md) {
       return `<p>${line}</p>`;
     }).join('\n');
 }
+
+// Cursor glow
+(function() {
+  const glow = document.getElementById('cursorGlow');
+  if (!glow) return;
+  let mx = window.innerWidth / 2, my = window.innerHeight / 2;
+  let cx = mx, cy = my;
+  document.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; });
+  function tick() {
+    cx += (mx - cx) * 0.12;
+    cy += (my - cy) * 0.12;
+    glow.style.left = cx + 'px';
+    glow.style.top  = cy + 'px';
+    requestAnimationFrame(tick);
+  }
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) tick();
+})();
 
 // Boot
 (async () => {
