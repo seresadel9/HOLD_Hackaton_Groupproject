@@ -77,7 +77,7 @@ def share_text(status):
 
 def recall_text(note):
     """Quote the member's earlier note and ask before anything is shared."""
-    quoted = f"Earlier you told me: \"{note['summary']}\"."
+    quoted = f"Earlier you said: \"{note['summary'].strip().rstrip('.!')}\"."
     if note["shared"]:
         return quoted + " You already confirmed it and chose to include it in the team report."
     return quoted + " It is saved as a private note and is not in the team report. " \
@@ -181,8 +181,10 @@ def handle_message(store, ctx, message, llm_factory=None):
         earlier = " ".join(h["content"] for h in history if h["role"] == "assistant" and isinstance(h["content"], str))
         own_notes = [n for n in context["notes"] if n.get("member_id") == ctx.member_id]
         on_record = bool(registry.note_ids) or bool(own_notes)
+        member_quotes = " ".join([member_said] + [n.get("summary", "") for n in own_notes])
         rejected = "llm error" if result.error else wording_problem(text, registry.outputs, member_said,
-                                                                     earlier, registry.decision, on_record)
+                                                                     earlier, registry.decision, on_record,
+                                                                     member_quotes)
         if text and PROVIDER_BLOCK.search(text):
             rejected, mode = "provider moderation", "fallback"
             text = ABUSIVE_REFUSAL
