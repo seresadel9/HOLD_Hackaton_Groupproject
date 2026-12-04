@@ -195,7 +195,23 @@ def _deadline_moved(text):
     return None
 
 
-def wording_problem(text, outputs, member_text="", earlier_replies="", decision=None, note_on_record=True):
+_QUOTED = re.compile(r'"([^"]{3,600})"|\u201c([^\u201d]{3,600})\u201d')
+
+
+def strip_member_quotes(text, sources):
+    """Drop quoted passages that are the member's own words (their message or notes): quoting a note that says
+    "sent the survey" is not the agent claiming it sent anything. Quotes of anything else stay checked, so a
+    false claim cannot hide inside quotation marks."""
+    pool = normalize_text(sources or "").lower()
+
+    def keep_or_drop(m):
+        inner = normalize_text(m.group(1) or m.group(2) or "").strip().strip(".!?,;: ").lower()
+        return '"..."' if inner and inner in pool else m.group(0)
+    return _QUOTED.sub(keep_or_drop, normalize_text(text))
+
+
+def wording_problem(text, outputs, member_text="", earlier_replies="", decision=None, note_on_record=True,
+                    member_quotes=""):
     """Why a model reply cannot be shown, or None.
 
     Trusted numbers come from tool outputs and earlier (already checked) replies. Numbers only
@@ -204,6 +220,7 @@ def wording_problem(text, outputs, member_text="", earlier_replies="", decision=
     text = normalize_text(text)
     if not text.strip():
         return "empty reply"
+    claims_text = strip_member_quotes(text, member_quotes)
     trusted = [float(x) for x in reply_numbers(_json.dumps(outputs, default=str)) + reply_numbers(earlier_replies)]
     from_member = [float(x) for x in reply_numbers(member_text)]
     for sentence in _SENTENCE.split(text):
@@ -215,16 +232,16 @@ def wording_problem(text, outputs, member_text="", earlier_replies="", decision=
             if _known(n, from_member) and (_ATTRIBUTED.search(sentence) or not _SCORE_FACT.search(sentence)):
                 continue
             return f"number not from tools: {n}"
-    claim = _unhedged(text, _ACTION)
+    claim = _unhedged(claims_text, _ACTION)
     if claim:
         return "claims an action happened: " + claim[0][:80]
     if not note_on_record:
-        saved = _unhedged(text, _SAVE_CLAIM)
+        saved = _unhedged(claims_text, _SAVE_CLAIM)
         if saved:
             return "claims a note was saved, but none was: " + saved[0][:80]
     if _RETRACTION.search(text):
         return "retracts an earlier checked reply"
-    moved = _deadline_moved(text)
+    moved = _deadline_moved(claims_text)
     if moved:
         return "claims the deadline changed: " + moved[:80]
     if not (decision and decision.get("decision") in ("grant", "counter")):

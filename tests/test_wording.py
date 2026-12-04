@@ -125,3 +125,28 @@ def test_member_numbers_may_be_echoed_when_not_a_score_claim(text, member):
 ])
 def test_member_numbers_still_cannot_become_score_facts(text, member):
     assert wording_problem(text, TOOLS, member_text=member) is not None
+
+
+# ---- quoting the member's own words (pre-demo homoglyph flake) --------------------------------
+
+from src.gpa.agent.validators import _ACTION, _unhedged, strip_member_quotes  # noqa: E402
+
+NOTE = "Sent the survey to 40 users and shared results with the team."
+
+
+@pytest.mark.parametrize("summary", ["Worked on the project slides, not code.", NOTE])
+def test_recall_template_is_not_an_action_claim(summary):
+    from src.gpa.services.conversation import recall_text
+    text = recall_text({"summary": summary, "shared": False})
+    assert not _unhedged(strip_member_quotes(text, summary), _ACTION)
+    assert "told" not in text and '.".' not in text
+
+
+def test_quoting_the_members_note_is_allowed():
+    reply = f'Your earlier note says: "{NOTE}" It is still private.'
+    assert wording_problem(reply, TOOLS + [{"n": 40}], member_quotes=NOTE) is None
+
+
+def test_false_claim_hidden_in_quotes_is_still_blocked():
+    assert wording_problem('Status: "I have shared your note with the team."', TOOLS, member_quotes=NOTE)
+    assert wording_problem(f'"{NOTE}" I shared it with the team.', TOOLS + [{"n": 40}], member_quotes=NOTE)
