@@ -1658,16 +1658,17 @@ async function loadOutbox() {
 
 async function approveAction(actionId, fingerprint) {
   try {
-    // Approve exactly what the reviewer sees: if the draft text was edited, save it first.
-    // The server then returns a NEW fingerprint, so the old one can't approve the old text.
+    // Always PATCH first with the current textarea content so the fingerprint
+    // matches what the reviewer actually sees, even if they didn't edit it.
+    // The fingerprint is deterministic so an unchanged body gives the same value.
     const box = document.getElementById('body-' + actionId);
     let fp = fingerprint;
-    if (box && box.value !== box.defaultValue) {
+    if (box && box.value.trim()) {
       const updated = await apiFetch('PATCH', `/projects/${projectId}/outbox/${actionId}`, { body: box.value });
       fp = updated.fingerprint;
     }
     const r = await apiFetch('POST', `/projects/${projectId}/outbox/${actionId}/approve`, { fingerprint: fp });
-    toast(r && r.detail ? `${r.status}: ${r.detail}` : 'Action approved.');
+    toast(r && r.detail ? `Sent (${r.status})` : 'Action approved.');
     loadOutbox();
   } catch(e) { toast(e.message); }
 }
