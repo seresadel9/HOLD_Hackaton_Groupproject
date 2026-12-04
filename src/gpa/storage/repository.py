@@ -123,6 +123,16 @@ class Repository:
                         (json.dumps(data), ctx.project_id))
         # Session and daily quotas deliberately survive reset.
 
+    def act_as(self, ctx, member_id):
+        if ctx.mode != "sandbox":
+            raise ServiceError("Switching members is only available in the sandbox.", 403)
+        with self.db.transaction() as con:
+            self._idle(con, ctx)          # never switch while a turn is queued or running
+            row = con.execute("SELECT data FROM projects WHERE id=?", (ctx.project_id,)).fetchone()
+            if member_id not in {m["id"] for m in json.loads(row["data"])["members"]}:
+                raise ServiceError("Unknown member.", 404)
+            con.execute("UPDATE sessions SET member_id=? WHERE hash=?", (member_id, ctx.session_hash))
+
     def enqueue(self, ctx, text, client_id, channel="web"):
         with self.db.transaction() as con:
             existing = con.execute(

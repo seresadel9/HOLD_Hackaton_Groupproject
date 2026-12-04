@@ -29,6 +29,21 @@ def create_session(request: Request, response: Response, body: SessionInput = Se
     return {"token": token, "project_id": ctx.project_id, "member_id": ctx.member_id, "mode": ctx.mode}
 
 
+class ActAsInput(BaseModel):
+    member_id: str = Field(max_length=100)
+
+
+@router.post("/sandbox/act-as")
+def act_as(body: ActAsInput, request: Request):
+    """Sandbox only: switch which team member this session speaks as, inside the SAME project.
+    Keeps the analysis, votes and approvals, and uses no new session (no quota)."""
+    store = request.app.state.store
+    ctx = context(request)
+    coordinator(ctx)
+    store.act_as(ctx, body.member_id)
+    return {"member_id": body.member_id}
+
+
 @router.get("/session")
 def session(request: Request):
     ctx = context(request)

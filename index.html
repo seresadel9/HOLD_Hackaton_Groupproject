@@ -1340,6 +1340,10 @@ async function switchChatMember(memberId, firstName, btn) {
   // Reuse the current sandbox session. Creating a new session per click used up the
   // 12-sessions-per-IP daily limit, and on a 429 it wiped token/projectId ("Session not ready").
   if (!analysisData) await runAnalysis();
+  // Tell the backend who we are now, so chat, votes and notes really belong to this member.
+  try { await apiFetch('POST', '/sandbox/act-as', { member_id: memberId }); }
+  catch (e) { toast(e.message); }
+  refreshNudgeSide();
   const s = analysisData?.stats.find(x => x.member_id === memberId);
   if (s) initChat(s);
   else toast('Run analysis first, then pick a teammate');
@@ -1635,7 +1639,8 @@ async function refreshChecks() {
   if (!el) return;
   try {
     const data = await apiFetch('GET', `/projects/${projectId}/checks`);
-    const checks = data.checks || [];
+    // Expired checks are history (e.g. from an earlier scenario); show only live ones.
+    const checks = (data.checks || []).filter(c => c.status !== 'expired');
     if (!checks.length) {
       el.innerHTML = '<div class="sidebar-empty">No checks yet.</div>';
       return;
@@ -1653,7 +1658,10 @@ async function refreshChecks() {
             ${c.can_vote
               ? `<button class="quick-reply-btn" onclick="voteOnCheck('${c.id}', true)">Yes</button>
                  <button class="quick-reply-btn" onclick="voteOnCheck('${c.id}', false)">No</button>`
-              : `<span style="font-size:0.75rem;color:var(--muted);font-style:italic">You've already voted — a second teammate's vote is needed.</span>`
+              : `<span style="font-size:0.75rem;color:var(--muted);font-style:italic">${
+                  c.about_you ? "This question is about you, so only your teammates vote."
+                  : c.my_vote !== null && c.my_vote !== undefined ? `You voted ${c.my_vote ? 'yes' : 'no'}. Waiting for another teammate.`
+                  : "You can't vote on this one."}</span>`
             }
           </div>
           <button class="quick-reply-btn" style="font-size:0.7rem;opacity:0.65" onclick="simulateVote('${c.id}')">Simulate teammate yes (sandbox)</button>

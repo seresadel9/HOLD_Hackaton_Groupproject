@@ -108,3 +108,26 @@ def test_daily_session_cap_applies_across_ips(app, monkeypatch):
     with pytest.raises(Exception) as exc:
         store.create_session(initial_project(), "m4", "10.0.0.3")
     assert getattr(exc.value, "status", None) == 429
+
+
+def test_act_as_switches_member_in_the_same_project_without_a_new_session(app):
+    pid, auth = guest(app)
+    app.post(f"/projects/{pid}/analysis", json={"fixture": "freerider"}, headers=auth)
+    check = app.get(f"/projects/{pid}/checks", headers=auth).json()["checks"][0]
+    assert check["about_you"] and not check["can_vote"]          # visitor starts as dave (m4)
+    assert app.post("/sandbox/act-as", json={"member_id": "m1"}, headers=auth).status_code == 200
+    assert app.get("/session", headers=auth).json()["member_id"] == "m1"
+    # Same project, same analysis; alice can now really vote on dave's check.
+    as_alice = app.get(f"/projects/{pid}/checks", headers=auth).json()["checks"][0]
+    assert as_alice["id"] == check["id"] and as_alice["can_vote"]
+    assert app.post(f"/projects/{pid}/checks/{check['id']}/votes", json={"vote": True}, headers=auth).status_code == 200
+    with app.app.state.store.db.connect() as con:
+        assert con.execute("SELECT count(*) FROM sessions").fetchone()[0] == 1
+    assert app.post("/sandbox/act-as", json={"member_id": "nobody"}, headers=auth).status_code == 404
+
+
+def test_act_as_is_refused_outside_the_sandbox(app):
+    pid, auth = guest(app)
+    with app.app.state.store.db.transaction() as con:
+        con.execute("UPDATE sessions SET mode='live'")
+    assert app.post("/sandbox/act-as", json={"member_id": "m1"}, headers=auth).status_code == 403
