@@ -443,6 +443,19 @@ code { font-family: 'Courier New', monospace; font-size: 0.8rem; color: var(--mu
 }
 .msg.agent .msg-bubble { background: var(--surface2); border: 1px solid var(--border); border-radius: 4px 14px 14px 14px; color: var(--text); }
 .msg.user .msg-bubble { background: var(--accent); color: white; border-radius: 14px 4px 14px 14px; }
+
+/* Typing indicator */
+.typing-bubble { display: flex; align-items: center; gap: 5px; padding: 12px 16px; }
+.typing-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--muted);
+  animation: typingBounce 1.2s ease-in-out infinite;
+}
+.typing-dot:nth-child(2) { animation-delay: 0.2s; }
+.typing-dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes typingBounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30%            { transform: translateY(-6px); opacity: 1; }
+}
 .decision-strip {
   margin-top: 8px; padding: 10px 14px; border-radius: 8px;
   font-size: 0.8rem; font-weight: 600; display: flex; align-items: center; gap: 8px;
@@ -1375,6 +1388,24 @@ function addBubble(role, sender, text, decision = null) {
   container.scrollTop = container.scrollHeight;
 }
 
+function showTyping() {
+  const container = document.getElementById('chatMessages');
+  const div = document.createElement('div');
+  div.className = 'msg agent'; div.id = 'typingIndicator';
+  div.innerHTML = `<div class="msg-sender">FairShare</div>
+    <div class="msg-bubble" style="padding:0">
+      <div class="typing-bubble">
+        <div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div>
+      </div>
+    </div>`;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+function hideTyping() {
+  const el = document.getElementById('typingIndicator');
+  if (el) el.remove();
+}
+
 function quickReply(text) {
   const inp = document.getElementById('chatInputField');
   inp.value = text;
@@ -1391,6 +1422,7 @@ async function sendChat() {
   chatTurnCount++;
   addBubble('user', s?.name?.split(' ')[0] || 'You', msg);
 
+  showTyping();
   try {
     const queued = await apiFetch('POST', `/projects/${projectId}/messages`, {
       text: msg,
@@ -1406,6 +1438,7 @@ async function sendChat() {
     }
     if (!reply) throw new Error('Agent timed out');
 
+    hideTyping();
     addBubble('agent', 'FairShare', reply.text, reply.decision);
     refreshAIPill();
     if (reply.decision) renderWhyCol(reply.decision, msg);
@@ -1414,6 +1447,7 @@ async function sendChat() {
     refreshChecks();
     refreshApprovalsBadge();
   } catch(e) {
+    hideTyping();
     addBubble('agent', 'FairShare', `Error: ${e.message}`);
   }
 }
