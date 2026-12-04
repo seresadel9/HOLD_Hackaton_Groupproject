@@ -29,6 +29,11 @@ PEER_TIMEOUT_HOURS = 12
 PEER_CREDIT_CAP = 0.25
 PEER_OPEN_CHECKS = 20
 
+# Code survival (git blame on HEAD): bounded so one analysis cannot hang the server.
+SURVIVAL_MAX_REPO_KB = 50_000
+SURVIVAL_CLONE_SECONDS = 15
+SURVIVAL_BLAME_SECONDS = 10
+
 ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5")
 DAILY_LLM_CALL_CAP = int(os.environ.get("DAILY_LLM_CALL_CAP", "500"))
 

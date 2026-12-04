@@ -474,6 +474,7 @@ async function runAnalysis() {
       hours_left: snap.deadline?.hours_left ?? 72,
       fraction_left: snap.deadline?.fraction_left ?? 0.5,
       flag_counts: snap.noise || {},
+      survival: snap.survival || null,
       per_commit: (snap.scores || []).slice(0, 100).map(cs => ({
         sha: (cs.sha || '').slice(0, 8),
         member: nameMap[cs.member_id] || '(unassigned)',
@@ -602,6 +603,8 @@ function renderDashboard(d) {
       </div>
     </div>
 
+    ${survivalCard(d)}
+
     <div class="full-width">
       <div class="card">
         <div class="card-body" style="padding-bottom:0">
@@ -624,6 +627,40 @@ function renderDashboard(d) {
         <div class="table-note">Evidence of git activity, not a verdict on effort.</div>
       </div>
     </div>`;
+}
+
+// Code survival: who wrote the lines still in the final code (git blame on HEAD). Extra evidence only.
+function survivalCard(d) {
+  const sv = d.survival;
+  if (!sv) return '';
+  if (!sv.available) {
+    return `<div class="full-width"><div class="card"><div class="contrib-chart">
+      <div class="chart-title">Code in the final version</div>
+      <div class="chart-sub" style="margin-bottom:0">${esc(sv.reason || 'Not available.')}</div>
+    </div></div></div>`;
+  }
+  const rows = d.stats.filter(s => sv.members[s.member_id]);
+  const maxKept = Math.max(1, ...rows.map(s => sv.members[s.member_id].share * 100));
+  return `<div class="full-width"><div class="card"><div class="contrib-chart">
+    <div class="chart-title">Code in the final version</div>
+    <div class="chart-sub">Who wrote the lines that are still there (git blame). Reindenting, moving or copying a
+      teammate's code does not count, and code that was later deleted does not survive. This does not change the score above.</div>
+    ${rows.map(s => {
+      const kept = sv.members[s.member_id];
+      const pct = +(kept.share * 100).toFixed(1);
+      return `
+      <div class="contrib-row">
+        <div class="contrib-name"><strong>${esc(s.name)}</strong>
+          <div class="commits-ct">line score ${s.share_pct}%</div></div>
+        <div><div class="contrib-bar-track">
+          <div class="contrib-bar-fill ${pct > 0 ? 'top' : 'low'}" style="width:${Math.min(97, pct / maxKept * 97)}%"></div>
+        </div></div>
+        <div class="contrib-pct"><strong>${pct}%</strong><span>${kept.lines} lines</span></div>
+      </div>`;
+    }).join('')}
+    <div class="table-note">${sv.files} files${sv.truncated ? ' (sample)' : ''} ·
+      ${sv.unassigned_lines} lines by authors not matched to a member</div>
+  </div></div></div>`;
 }
 
 function renderNudge(d) {

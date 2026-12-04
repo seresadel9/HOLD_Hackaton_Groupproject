@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 import random
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -48,9 +49,42 @@ def _commit(sha: str, email: str, login: str, offset_hours: float, code: str, pa
     }
 
 
+_FILLER = re.compile(r"_func_\d+\(x\):")
+_NUM = re.compile(r"\d+")
+
+
+def _distinct_filler(data: dict) -> None:
+    """Give each commit its own filler code. Identical filler in every commit made the
+    duplicate-line filter mark honest commits as padding. Commits with removed lines
+    (reformat cases) and non-filler noise are left exactly as generated."""
+    for index, commit in enumerate(data["commits"]):
+        base = (index + 1) * 100
+        for f in commit["files"]:
+            patch = f.get("patch") or ""
+            lines = patch.splitlines()
+            if not _FILLER.search(patch) or any(l.startswith("-") and not l.startswith("---") for l in lines):
+                continue
+            out, last = [], base
+            for line in lines:
+                if not line.startswith("+") or line.startswith("+++"):
+                    out.append(line)
+                    continue
+                body = line[1:]
+                if _NUM.search(body):
+                    body = _NUM.sub(lambda m: str(int(m.group()) + base), body)
+                    last = int(_NUM.findall(body)[-1])
+                elif body.strip() == "def method(self): pass":
+                    body = body.replace("method(", f"method_{last}(")
+                elif body.strip() == "process(item)":
+                    body = body.replace("process(", f"process_{last}(")
+                out.append("+" + body)
+            f["patch"] = "\n".join(out) + ("\n" if patch.endswith("\n") else "")
+
+
 def _save(name: str, data: dict):
+    _distinct_filler(data)
     path = FIXTURES_DIR / f"{name}.json"
-    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"  wrote {path}")
 
 
