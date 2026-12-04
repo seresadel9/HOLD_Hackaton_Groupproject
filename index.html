@@ -1654,15 +1654,18 @@ async function refreshChecks() {
         <div class="note-item-text">${esc(c.question)}</div>
         <div class="note-item-meta">
           <strong>${esc(c.status)}</strong> · Yes: ${c.votes?.yes || 0} · No: ${c.votes?.no || 0}
-          ${c.votes?.needed ? ` · Needed: ${c.votes.needed}` : ''}
+          ${c.votes?.needed ? ` · ${c.votes.yes || 0}/${c.votes.needed} distinct votes needed` : ''}
         </div>
         ${c.status === 'open' ? `
-        <div class="quick-replies">
-          ${c.can_vote ? `
-            <button class="quick-reply-btn" onclick="voteOnCheck('${c.id}', true)">Yes</button>
-            <button class="quick-reply-btn" onclick="voteOnCheck('${c.id}', false)">No</button>
-          ` : ''}
-          <button class="quick-reply-btn" style="font-size:0.7rem;opacity:0.65" onclick="simulateVote('${c.id}')">Simulate yes</button>
+        <div class="quick-replies" style="flex-direction:column;align-items:flex-start;gap:6px">
+          <div style="display:flex;gap:6px">
+            ${c.can_vote
+              ? `<button class="quick-reply-btn" onclick="voteOnCheck('${c.id}', true)">Yes</button>
+                 <button class="quick-reply-btn" onclick="voteOnCheck('${c.id}', false)">No</button>`
+              : `<span style="font-size:0.75rem;color:var(--muted);font-style:italic">You've already voted — a second teammate's vote is needed.</span>`
+            }
+          </div>
+          <button class="quick-reply-btn" style="font-size:0.7rem;opacity:0.65" onclick="simulateVote('${c.id}')">Simulate teammate yes (sandbox)</button>
         </div>` : ''}
       </div>
     `).join('');
