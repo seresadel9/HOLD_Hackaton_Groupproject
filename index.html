@@ -756,7 +756,8 @@ let memberId = null;
 let analysisData = null;
 let currentChatMember = null;
 let aiCallLimit = null;
-let chatTurnCount = 0; // tracks user turns; quick-replies only appear after the first user message
+let chatTurnCount = 0;
+let lastFixture = null; // track fixture so we can reset when it changes
 
 // Avatar palette — 6 colours assigned by member index
 const AV_COLORS = ['#6366F1','#EC4899','#14B8A6','#F59E0B','#8B5CF6','#10B981'];
@@ -970,6 +971,14 @@ async function runAnalysis() {
   const fixture = document.getElementById('fixtureSelect').value || null;
   const repo = document.getElementById('repoInput').value.trim() || null;
   if (!fixture && !repo) { toast('Select a scenario or enter a GitHub repo'); return; }
+
+  const thisFixture = fixture || repo;
+  if (lastFixture !== null && lastFixture !== thisFixture) {
+    // Switching to a different project — reset backend state so old checks,
+    // notes and outbox don't bleed into the new run.
+    try { await apiFetch('POST', '/sandbox/reset'); } catch {}
+  }
+  lastFixture = thisFixture;
 
   setLoading(true, 'Analysing repository…');
   try {
@@ -1317,6 +1326,13 @@ function renderNudge(d) {
         </div>
       </div>
     </div>`;
+
+  // Clear sidebar panels before fetching fresh data so old state never shows.
+  const clearIds = ['nudgeOutboxLog', 'notesPanel', 'checksPanel'];
+  clearIds.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = '<div class="sidebar-empty">Loading…</div>';
+  });
 
   if (startMember) {
     currentChatMember = startMember.member_id;
