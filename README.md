@@ -207,10 +207,11 @@ pip install -r requirements.txt
 
 cp .env.example .env
 # Edit .env:
-#   ANTHROPIC_API_KEY=sk-ant-...
+#   PARLEY_API_KEY=...          (MIT Parley gateway key)
+#   PARLEY_BASE_URL=https://parley.api.mit.edu
 #   GITHUB_TOKEN=ghp_...        (optional, raises API rate limit from 60 to 5000 req/h)
 
-python server.py
+uvicorn src.gpa.api.main:app --reload --port 8000 --workers 1
 # Then open http://localhost:8000 in your browser
 ```
 
@@ -238,16 +239,16 @@ python -m evals.run_eval          # writes evals/results.md
 ### Railway (recommended)
 1. Push this repo to GitHub
 2. Create a new Railway project → "Deploy from GitHub repo"
-3. Set environment variables: `ANTHROPIC_API_KEY` and `GITHUB_TOKEN`
-4. Railway auto-detects Python; set the start command to:
+3. Set environment variables: `PARLEY_API_KEY`, `PARLEY_BASE_URL`, `ANTHROPIC_MODEL`, `DATABASE_PATH`, `GITHUB_TOKEN`
+4. Set the start command to:
    ```
-   python server.py
+   uvicorn src.gpa.api.main:app --host 0.0.0.0 --port $PORT --workers 1
    ```
 
 ### Any host that runs Python
 ```bash
 pip install -r requirements.txt
-ANTHROPIC_API_KEY=sk-ant-... python server.py
+PARLEY_API_KEY=... PARLEY_BASE_URL=https://parley.api.mit.edu uvicorn src.gpa.api.main:app --host 0.0.0.0 --port 8000 --workers 1
 ```
 Then open the host's public URL — the HTML frontend is served at `/`.
 
