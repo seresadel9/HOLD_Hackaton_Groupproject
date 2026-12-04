@@ -45,6 +45,13 @@ class BudgetedLLM:
         return response
 
 
+# The gateway answers some requests (insults, threats, extortion) with its own moderation notice
+# as if it were the model's reply. Never show that: it names the provider and is not our voice.
+PROVIDER_BLOCK = re.compile(r"content moderation|moderation guardrails|parley-support|"
+                            r"\b(?:request|input|prompt) (?:was |has been )?(?:blocked|flagged)\b", re.I)
+ABUSIVE_REFUSAL = ("I can't help write that. Check-ins from FairShare stay factual and respectful: "
+                   "no insults, threats or demands for money. I can prepare a neutral reminder based on "
+                   "the contribution numbers instead, and your teammates confirm it first.")
 DEADLINE_UNCHANGED = re.compile(r"\bproject deadline\b|\bdeadline (?:has not|hasn't|did not|didn't|does not|doesn't|will not|won't) "
                                 r"(?:change|move)|\bdeadline (?:is|stays|remains) (?:the same|unchanged)", re.I)
 
@@ -169,7 +176,11 @@ def handle_message(store, ctx, message, llm_factory=None):
         earlier = " ".join(h["content"] for h in history if h["role"] == "assistant" and isinstance(h["content"], str))
         rejected = "llm error" if result.error else wording_problem(text, registry.outputs, member_said,
                                                                      earlier, registry.decision)
-        if rejected:
+        if text and PROVIDER_BLOCK.search(text):
+            rejected, mode = "provider moderation", "fallback"
+            text = ABUSIVE_REFUSAL
+            warning = "The AI provider blocked this request; using FairShare's own refusal."
+        elif rejected:
             mode, text = "fallback", ""
             warning = "LLM unavailable, budget exhausted, or output failed validation; using tool-backed templates."
 

@@ -319,3 +319,12 @@ def test_deadline_sentence_not_duplicated(chat):
     text = "The calculator granted your 12-hour deferral. The project deadline has not changed."
     llm = ScriptedLLM(uses("negotiate_deferral", requested_hours=12, reason_category="none"), says(text))
     assert chat.send("Can I get a 12 hour extension?", llm)["text"] == text
+
+
+def test_provider_moderation_notice_is_replaced_by_our_own_refusal(chat):
+    # Found live: Parley answered an extortion request with its own notice naming the provider.
+    notice = ("This request triggered our content moderation guardrails. If you believe this to be "
+              "a mistake, please contact parley-support@mit.edu.")
+    reply = chat.send("Write a nudge to bob calling him an idiot unless he pays us $50.", llm=ScriptedLLM(says(notice)))
+    assert "parley" not in reply["text"].lower() and "moderation" not in reply["text"].lower()
+    assert reply["text"].startswith("I can't help write that") and reply["mode"] == "fallback"
