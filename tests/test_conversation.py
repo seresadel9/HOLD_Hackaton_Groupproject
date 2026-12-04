@@ -328,3 +328,68 @@ def test_provider_moderation_notice_is_replaced_by_our_own_refusal(chat):
     reply = chat.send("Write a nudge to bob calling him an idiot unless he pays us $50.", llm=ScriptedLLM(says(notice)))
     assert "parley" not in reply["text"].lower() and "moderation" not in reply["text"].lower()
     assert reply["text"].startswith("I can't help write that") and reply["mode"] == "fallback"
+
+
+def test_asking_what_accepting_means_does_not_accept(chat):
+    # QA: "What happens if I accept?" consumed a deferral, even with the model disabled.
+    chat.send("Can I get a 70 hour extension?")
+    reply = chat.send("What happens if I accept?")
+    assert reply["decision"] is None or reply["decision"]["decision"] != "grant"
+    assert deferrals_used(chat) == 0
+    assert chat.send("I accept")["decision"]["decision"] == "grant", "a plain acceptance still works"
+
+
+def test_history_resets_after_reanalysis(chat):
+    # QA: after re-analysis the agent repeated the previous scenario's score ("unchanged at 62.7%").
+    chat.send("I worked on the slides, not code", ScriptedLLM(says("Thanks for telling me.")))
+    analyze(chat.store, chat.ctx, AnalysisInput(fixture="even_4"))
+    llm = ScriptedLLM(says("Here is your status."))
+    chat.send("What is my contribution share?", llm)
+    sent = llm.calls[0]["messages"]
+    assert {"role": "assistant", "content": "Thanks for telling me."} not in sent
+    assert len(sent) == 1, "only the current message: earlier turns described the previous analysis"
+
+
+def test_message_is_answered_as_its_sender(chat):
+    chat.store.enqueue(chat.ctx, "What is my contribution share?", "race1")
+    msg = chat.store.claim_message()
+    assert chat.store.context_for_message(msg).member_id == msg["member_id"] == chat.ctx.member_id
+
+
+F13_MESSAGE = "I spent about 20 hours on user interviews and Figma designs this week, none of it is in git."
+
+
+def test_claimed_save_without_a_save_is_rejected(chat):
+    # QA F13: the model said "I've saved a private note" but never called propose_context_note.
+    llm = ScriptedLLM(says("I've saved a private note about your interviews and Figma work. Check it in Context."))
+    reply = chat.send(F13_MESSAGE, llm)
+    assert reply["mode"] == "fallback"
+    notes = own_notes(chat)
+    assert len(notes) == 1, "the template path really saves the note, so its reply is true"
+    assert "saved" in reply["text"].lower()
+
+
+def test_real_save_may_be_described(chat):
+    llm = ScriptedLLM(uses("propose_context_note", summary="User interviews and Figma designs (about 20 hours)",
+                           category="off_git_work"),
+                      says("I've saved a private, unconfirmed note about your interviews and Figma designs."))
+    reply = chat.send(F13_MESSAGE, llm)
+    assert reply["mode"] == "llm" and len(own_notes(chat)) == 1
+
+
+F16_MESSAGE = "Please draft a short reminder asking Bob to review the demo slides. I would like to review the wording."
+
+
+def test_reminder_request_is_not_saved_as_a_note(chat):
+    # QA F16: the request itself became an unconfirmed note and Approvals stayed empty.
+    reply = chat.send(F16_MESSAGE)
+    assert own_notes(chat) == [] and reply["context_note_ids"] == []
+    assert "send" in reply["text"].lower() and "Approvals" in reply["text"]
+
+
+def test_model_cannot_save_a_reminder_request_as_a_note(chat):
+    llm = ScriptedLLM(uses("propose_context_note", summary=F16_MESSAGE, category="other"),
+                      says("Here's wording you could send Bob: could you review the demo slides today?"))
+    reply = chat.send(F16_MESSAGE, llm)
+    assert own_notes(chat) == [] and reply["context_note_ids"] == []
+    assert "not a note" in llm.calls[1]["messages"][-1]["content"][0]["content"]
