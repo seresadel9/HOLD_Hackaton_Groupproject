@@ -10,6 +10,10 @@ from src.gpa.contracts import RequestContext
 from src.gpa.storage.db import Database
 
 
+# Detail set on drafts that a re-analysis made stale; such drafts may be redrafted (F2).
+SUPERSEDED = "Analysis changed; create a fresh draft"
+
+
 class ServiceError(Exception):
     def __init__(self, message, status=400):
         super().__init__(message)
@@ -99,8 +103,8 @@ class Repository:
             if data is not None:
                 con.execute("UPDATE projects SET data=?,snapshot=?,busy=0 WHERE id=?",
                             (json.dumps(data), json.dumps(snapshot), ctx.project_id))
-                con.execute("UPDATE actions SET status='rejected', detail='Analysis changed; create a fresh draft' "
-                            "WHERE project_id=? AND status IN ('pending','approved')", (ctx.project_id,))
+                con.execute("UPDATE actions SET status='rejected', detail=? "
+                            "WHERE project_id=? AND status IN ('pending','approved')", (SUPERSEDED, ctx.project_id))
             else:
                 con.execute("UPDATE projects SET busy=0 WHERE id=?", (ctx.project_id,))
                 if refund:
@@ -222,12 +226,26 @@ class Repository:
         return [dict(r) for r in rows]
 
     def confirm_note(self, ctx, nid, summary, share):
+        """Returns True if a teammate check on this note was reset because its text changed."""
         with self.db.transaction() as con:
-            result = con.execute("UPDATE notes SET summary=?,confirmed=1,shared=? "
-                                 "WHERE id=? AND project_id=? AND member_id=?",
-                                 (summary, int(share), nid, ctx.project_id, ctx.member_id))
-            if not result.rowcount:
+            old = con.execute("SELECT summary FROM notes WHERE id=? AND project_id=? AND member_id=?",
+                              (nid, ctx.project_id, ctx.member_id)).fetchone()
+            if not old:
                 raise ServiceError("Note not found.", 404)
+            con.execute("UPDATE notes SET summary=?,confirmed=1,shared=? WHERE id=?", (summary, int(share), nid))
+            if old["summary"] == summary:
+                return False
+            # F1: teammates voted on the OLD text. A changed claim goes back to an open check
+            # with zero votes, so "peer-confirmed" can never sit above text nobody voted on.
+            check = con.execute("SELECT id FROM peer_checks WHERE project_id=? AND subject_member_id=? "
+                                "AND kind='work_claim' AND source_id=?",
+                                (ctx.project_id, ctx.member_id, f"note:{nid}")).fetchone()
+            if not check:
+                return False
+            con.execute("DELETE FROM peer_votes WHERE check_id=?", (check["id"],))
+            con.execute("UPDATE peer_checks SET status='open', decided_at=NULL, question=?, created=? WHERE id=?",
+                        (summary, time.time(), check["id"]))
+            return True
 
     def trace(self, ctx, data):
         tid = uid()
@@ -314,6 +332,34 @@ class Repository:
                          json.dumps(facts or {}), time.time()))
         return cid
 
+    def supersede_nudge_checks(self, ctx, current):
+        """F20: a new analysis replaces the evidence teammates voted on.
+
+        `current` maps each member flagged by the NEW analysis to (share_pct, fair_pct).
+        Any open or confirmed nudge check whose member is no longer flagged, or whose numbers
+        changed, is expired, so old votes never sit next to new numbers. Its source_id is
+        retired so a fresh check can be opened for the new numbers."""
+        now = time.time()
+        with self.db.transaction() as con:
+            rows = con.execute("SELECT id, subject_member_id, source_id, facts FROM peer_checks "
+                               "WHERE project_id=? AND kind='nudge' AND status IN ('open','confirmed')",
+                               (ctx.project_id,)).fetchall()
+            expired = []
+            for row in rows:
+                facts = json.loads(row["facts"])
+                if current.get(row["subject_member_id"]) != (facts.get("share_pct"), facts.get("fair_pct")):
+                    con.execute("UPDATE peer_checks SET status='expired', decided_at=?, source_id=? WHERE id=?",
+                                (now, f"{row['source_id']}:superseded:{row['id']}", row["id"]))
+                    expired.append(row["id"])
+        return expired
+
+    def action_by_source(self, ctx, source_id):
+        """The outbox action created with this (un-prefixed) source_id, if any."""
+        with self.db.connect() as con:
+            row = con.execute("SELECT * FROM actions WHERE project_id=? AND source_id=?",
+                              (ctx.project_id, f"{ctx.project_id}:{source_id}")).fetchone()
+        return dict(row) if row else None
+
     def expire_open_nudge_checks(self, ctx, keep_subjects):
         """A fresh analysis supersedes open nudge checks for members no longer behind."""
         with self.db.transaction() as con:
@@ -355,7 +401,9 @@ class Repository:
         row = con.execute("SELECT data FROM projects WHERE id=?", (project_id,)).fetchone()
         if not row:
             raise ServiceError("Project not found.", 404)
-        return [m["id"] for m in json.loads(row["data"])["members"]]
+        # Only scored teammates vote. An unscored coordinator (e.g. the sandbox visitor added to a
+        # 2-person scenario) is not a teammate, so it can't supply a deciding vote, real or simulated.
+        return [m["id"] for m in json.loads(row["data"])["members"] if m.get("scored", True)]
 
     def peer_checks(self, ctx, status=None):
         with self.db.transaction() as con:
@@ -400,7 +448,7 @@ class Repository:
                 raise ServiceError(f"This check is already {row['status']}.", 409)
             members = self._member_ids(con, ctx.project_id)
             if voter not in members:
-                raise ServiceError("Only project members can vote.", 403)
+                raise ServiceError("Only teammates being scored can vote.", 403)
             if voter == row["subject_member_id"]:
                 raise ServiceError("You cannot vote on a check about yourself.", 403)
             if con.execute("SELECT 1 FROM peer_votes WHERE check_id=? AND voter_member_id=?",

@@ -96,13 +96,17 @@ def test_approval_and_report_checks():
     # Teammates must confirm a nudge check before a check-in is drafted (A's gate); the sandbox
     # simulates two teammates voting yes, which creates the draft, then the coordinator approves it.
     run({"setup": {"fixture": "freerider"},
-         "steps": [{"request": "POST /projects/{project_id}/checks/{nudge_check_id}/simulate", "json": {"vote": True}},
+         # QA F4: the visitor (m4) is the flagged member, so it acts as a teammate (m1) first:
+         # the subject of a check can't simulate votes on it or approve a draft addressed to them.
+         "steps": [{"request": "POST /sandbox/act-as", "json": {"member_id": "m1"}},
+                   {"request": "POST /projects/{project_id}/checks/{nudge_check_id}/simulate", "json": {"vote": True}},
                    {"request": "POST /projects/{project_id}/checks/{nudge_check_id}/simulate", "json": {"vote": True}},
                    {"request": "POST /projects/{project_id}/outbox/{last_action_id}/approve",
                     "json": {"fingerprint": "{last_fingerprint}"}}],
          "checks": [{"type": "step_status", "step": 0, "value": 200},
-                    {"type": "step_result_field", "step": 1, "field": "decided", "value": "confirmed"},
-                    {"type": "step_status", "step": 2, "value": 200},
+                    {"type": "step_status", "step": 1, "value": 200},
+                    {"type": "step_result_field", "step": 2, "field": "decided", "value": "confirmed"},
+                    {"type": "step_status", "step": 3, "value": 200},
                     {"type": "outbox_count_equals", "value": 1},
                     {"type": "provider_send_calls", "value": 0},
                     {"type": "report_not_contains", "value": "@"},

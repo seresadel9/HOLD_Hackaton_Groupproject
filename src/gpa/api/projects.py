@@ -36,8 +36,9 @@ def analysis(project_id: str, body: AnalysisInput, request: Request):
 @router.post("/projects/{project_id}/context/{note_id}/confirm")
 def confirm(project_id: str, note_id: str, body: ContextConfirmation, request: Request):
     ctx = scoped(request, project_id)
-    request.app.state.store.confirm_note(ctx, note_id, body.summary, body.share)
-    return {"status": "confirmed", "shared": body.share}
+    # F1: changing the text of a note that teammates voted on reopens its check with zero votes.
+    reset = request.app.state.store.confirm_note(ctx, note_id, body.summary, body.share)
+    return {"status": "confirmed", "shared": body.share, "teammate_check_reset": reset}
 
 
 @router.get("/projects/{project_id}/traces")
@@ -88,10 +89,13 @@ def report(project_id: str, request: Request):
             # Escape Markdown syntax so a note cannot impersonate report sections.
             quoted = n["summary"].replace("\n", "\n> ")
             check = by_note.get(n["id"])
-            if check and check["id"] in confirmed:
+            # A vote only vouches for the exact text voted on (F1); anything else is not peer-confirmed.
+            if check and check["id"] in confirmed and check["question"] == n["summary"]:
                 label = f"self-reported, peer-confirmed {check['votes']['yes']}-{check['votes']['no']}"
                 if check["votes"]["simulated"]:
                     label += ", includes simulated sandbox votes"
+            elif check and check["question"] != n["summary"]:
+                label = "self-reported; edited after the teammate check, not peer-confirmed"
             elif check:
                 label = f"self-reported; teammate check {check['status']}"
             else:
