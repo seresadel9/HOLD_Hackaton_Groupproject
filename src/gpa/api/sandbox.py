@@ -1,5 +1,7 @@
 import os
+from typing import Optional
 from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel, Field
 from src.gpa import config
 from src.gpa.api.auth import context, coordinator
 from src.gpa.contracts import AnalysisInput
