@@ -69,7 +69,7 @@ def score_commits(activity: RepoActivity, mapping: dict) -> list[CommitScore]:
             results.append(CommitScore(sha=commit.sha, member_id=None, weighted_lines=0.0, flags=["merge"]))
             continue
 
-        member_id = id_map.get(email)
+        member_id = mapping.get("by_login", {}).get(login.lower()) or id_map.get(email)
         if member_id not in seen_lines:
             seen_lines[member_id] = set()
         author_seen = seen_lines[member_id]

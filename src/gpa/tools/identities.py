@@ -22,6 +22,7 @@ def merge_identities(
             login_to_id[m.github_login.lower()] = m.id
 
     mapping: dict[str, str] = {}
+    by_login: dict[str, str] = {}
     commit_counts: dict[tuple[str, str | None], int] = defaultdict(int)
 
     for email, login in authors:
@@ -41,12 +42,14 @@ def merge_identities(
 
         mid = None
 
-        # direct email match
-        if email_l in email_to_id:
-            mid = email_to_id[email_l]
-        # direct login match
-        elif login_l and login_l in login_to_id:
+        # A GitHub account is a stronger identity than an e-mail: two people committing from one
+        # shared lab address must not be merged into one member (one got 100%, the other 0%).
+        if login_l and login_l in login_to_id:
             mid = login_to_id[login_l]
+            by_login[login_l] = mid
+        # direct email match
+        elif email_l in email_to_id:
+            mid = email_to_id[email_l]
         else:
             # noreply email extraction
             m_re = _NOREPLY_RE.match(email_l)
@@ -56,10 +59,10 @@ def merge_identities(
                     mid = login_to_id[extracted_login]
 
         if mid is not None:
-            mapping[email] = mid
+            mapping.setdefault(email, mid)
         else:
             unassigned_map[(email, login)] = count
 
     unassigned = [(e, l, c) for (e, l), c in unassigned_map.items()]
 
-    return {"mapping": mapping, "unassigned": unassigned}
+    return {"mapping": mapping, "by_login": by_login, "unassigned": unassigned}

@@ -174,3 +174,15 @@ def test_late_surge_only_flags_a_real_surge_in_the_demo_scenarios(session):
     assert flagged("even_4") == set()
     assert flagged("freerider") == set()
     assert len(flagged("late_surge")) == 1
+
+
+def test_two_github_users_sharing_one_email_are_not_merged(session, monkeypatch):
+    # Summary point: equal work got a 0% / 100% split when two users committed from one lab email.
+    store, ctx = session
+    when = datetime.now(timezone.utc) - timedelta(days=2)
+    a, b = _commit("s1", "ann", 20, when), _commit("s2", "bo", 20, when + timedelta(hours=1))
+    a.author_email = b.author_email = "lab@uni.edu"
+    monkeypatch.setattr(analysis, "_fetch_public_activity",
+                        lambda repo: RepoActivity(repo="lab/shared", commits=[a, b]))
+    snap = analyze(store, ctx, AnalysisInput(repo="lab/shared"))
+    assert sorted(round(s["share"], 2) for s in snap["stats"]) == [0.5, 0.5]
