@@ -569,6 +569,21 @@ code { font-family: 'Courier New', monospace; font-size: 0.8rem; color: var(--mu
           <input type="hidden" id="fixtureSelect" value="" />
         </div>
 
+        <div class="setup-section">
+          <div class="setup-section-title">Project deadline</div>
+          <div class="form-group" style="margin-bottom:10px">
+            <label>Deadline date &amp; time</label>
+            <input type="datetime-local" id="deadlineInput" oninput="onDeadlineChange()" />
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="fixture-chip deadline-quick-pick" onclick="setDeadlineIn(24,this)">24 h</button>
+            <button class="fixture-chip deadline-quick-pick" onclick="setDeadlineIn(48,this)">48 h</button>
+            <button class="fixture-chip deadline-quick-pick" onclick="setDeadlineIn(72,this)">72 h</button>
+            <button class="fixture-chip deadline-quick-pick" onclick="setDeadlineIn(168,this)">1 week</button>
+          </div>
+          <div style="font-size:0.75rem;color:var(--muted);margin-top:8px">Or drag the slider in ⚙ to set hours directly.</div>
+        </div>
+
         <div style="display:flex;align-items:center;gap:12px;padding-top:4px">
           <button class="btn btn-primary" onclick="runAnalysis()" style="font-size:0.9rem;padding:11px 28px;">
             Analyse →
@@ -705,7 +720,42 @@ document.getElementById('clockSlider').addEventListener('input', function() {
   document.getElementById('clockReadout').textContent = `${this.value}h left`;
   document.getElementById('previewDays').textContent = this.value;
   document.getElementById('previewClock').textContent = `${this.value}h left`;
+  // Clear the date picker when slider is used directly
+  document.getElementById('deadlineInput').value = '';
 });
+
+function setDeadlineIn(hours, clickedBtn) {
+  const d = new Date(Date.now() + hours * 3600000);
+  const pad = n => String(n).padStart(2, '0');
+  document.getElementById('deadlineInput').value =
+    `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  onDeadlineChange();
+  if (clickedBtn) {
+    document.querySelectorAll('.deadline-quick-pick').forEach(c => c.classList.remove('active'));
+    clickedBtn.classList.add('active');
+  }
+}
+
+function onDeadlineChange() {
+  const val = document.getElementById('deadlineInput').value;
+  if (!val) return;
+  const deadline = new Date(val);
+  const hoursLeft = Math.max(0, Math.round((deadline - Date.now()) / 3600000));
+  // Sync to slider + preview
+  document.getElementById('clockSlider').value = Math.min(336, hoursLeft);
+  document.getElementById('clockReadout').textContent = `${hoursLeft}h left`;
+  document.getElementById('previewDays').textContent = hoursLeft;
+  document.getElementById('previewClock').textContent = `${hoursLeft}h left`;
+}
+
+function hoursLeft() {
+  const val = document.getElementById('deadlineInput').value;
+  if (val) {
+    const deadline = new Date(val);
+    return Math.max(0, Math.round((deadline - Date.now()) / 3600000));
+  }
+  return parseInt(document.getElementById('clockSlider').value);
+}
 
 function toggleDemo() {
   document.getElementById('demoPopover').classList.toggle('open');
@@ -841,7 +891,7 @@ async function runAnalysis() {
     const snap = await apiFetch('POST', `/projects/${projectId}/analysis`, {
       fixture: fixture || undefined,
       repo: repo || '',
-      hours_left: parseInt(document.getElementById('clockSlider').value),
+      hours_left: hoursLeft(),
     });
 
     const proj = await apiFetch('GET', `/projects/${projectId}`);
@@ -1685,6 +1735,7 @@ function mdToHtml(md) {
 
 // Boot
 (async () => {
+  setDeadlineIn(72); // default: 72h from now
   await initSession();
   await loadFixtures();
 })();
