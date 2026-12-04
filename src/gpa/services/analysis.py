@@ -92,9 +92,18 @@ def _fetch_public_activity(repo):
             metadata = get("")
             if metadata.get("private"):
                 raise ServiceError("Only public repositories are supported.")
-            batch = get("/commits", {"per_page": config.LIVE_COMMIT_LIMIT})
+            # All branches: merge each branch's recent commits, drop duplicates by SHA, keep the
+            # newest LIVE_COMMIT_LIMIT. Caveat: a squash-merged branch's original commits are still
+            # on that branch, so that work can be counted twice (shown as a UI limitation).
+            branches = get("/branches", {"per_page": config.LIVE_BRANCH_LIMIT})
+            seen = {}
+            for br in branches[:config.LIVE_BRANCH_LIMIT]:
+                for item in get("/commits", {"sha": br["name"], "per_page": config.LIVE_COMMIT_LIMIT}):
+                    seen.setdefault(item["sha"], item)
+            batch = sorted(seen.values(), key=lambda i: i["commit"]["author"]["date"],
+                           reverse=True)[:config.LIVE_COMMIT_LIMIT]
             commits, reviews = [], []
-            incomplete = len(batch) == config.LIVE_COMMIT_LIMIT
+            incomplete = len(seen) > config.LIVE_COMMIT_LIMIT or len(branches) > config.LIVE_BRANCH_LIMIT
             for item in batch:
                 detail = get("/commits/" + item["sha"])
                 author = item["commit"]["author"]
