@@ -1332,26 +1332,17 @@ function refreshNudgeSide() {
 }
 
 async function switchChatMember(memberId, firstName, btn) {
+  if (!projectId) { toast('Session not ready yet — wait a moment'); return; }
   document.querySelectorAll('.act-chip').forEach(c => c.classList.remove('active'));
   btn.classList.add('active');
   currentChatMember = memberId;
   document.getElementById('whyCol').innerHTML = '';
-  try {
-    const res = await fetch('/sandbox/sessions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ member_id: memberId }),
-    });
-    const data = await res.json();
-    token = data.token;
-    projectId = data.project_id;
-    await runAnalysis();
-    const s = analysisData?.stats.find(x => x.member_id === memberId);
-    if (s) initChat(s);
-  } catch (e) {
-    const s = analysisData?.stats.find(x => x.member_id === memberId);
-    if (s) initChat(s);
-  }
+  // Reuse the current sandbox session. Creating a new session per click used up the
+  // 12-sessions-per-IP daily limit, and on a 429 it wiped token/projectId ("Session not ready").
+  if (!analysisData) await runAnalysis();
+  const s = analysisData?.stats.find(x => x.member_id === memberId);
+  if (s) initChat(s);
+  else toast('Run analysis first, then pick a teammate');
 }
 
 function initChat(s) {
