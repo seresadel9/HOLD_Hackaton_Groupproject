@@ -1152,7 +1152,9 @@ function renderDashboard(d) {
         <div class="insight-card">
           <div class="insight-label">Noise filtered</div>
           <div class="insight-val neutral">${Object.values(d.flag_counts).reduce((a,b)=>a+b,0)}</div>
-          <div class="insight-desc">commits adjusted for noise</div>
+          <div class="insight-desc">${Object.values(d.flag_counts).reduce((a,b)=>a+b,0) === 0
+            ? 'No commits were down-weighted — all activity counted at full value'
+            : 'commits down-weighted before scoring (merges, bots, reformats)'}</div>
         </div>
       </div>
 
@@ -1186,7 +1188,16 @@ function renderDashboard(d) {
             <div class="card-body">
               <div class="card-title">What we filtered out</div>
               <div class="noise-pills-wrap">${noisePills}</div>
-              <div style="font-size:0.72rem;color:var(--muted);margin-top:10px">Automated, merge, and style-only commits adjusted before scoring.</div>
+              <div style="font-size:0.75rem;color:var(--muted);margin-top:12px;line-height:1.6">
+                Not all commits reflect equal effort. FairShare down-weights commits that look like:
+                <ul style="margin:6px 0 0 16px;display:flex;flex-direction:column;gap:3px">
+                  <li><strong>Bot / automated</strong> — dependency bumps, CI-generated files</li>
+                  <li><strong>Merge commits</strong> — no original content, just combining branches</li>
+                  <li><strong>Reformats</strong> — whitespace, indentation, or style-only changes</li>
+                  <li><strong>Lockfiles</strong> — package-lock.json and similar auto-generated files</li>
+                </ul>
+                <div style="margin-top:8px">These are adjusted <em>before</em> calculating each person's share, so a large merge commit doesn't unfairly boost someone's score.</div>
+              </div>
             </div>
           </div>
           <div class="card">
