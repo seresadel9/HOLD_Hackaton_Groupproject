@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+﻿﻿﻿﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
@@ -1283,6 +1283,7 @@ function renderNudge(d) {
         </div>
 
         <div class="chat-container">
+          <div id="chatContextBar" style="padding:6px 12px;font-size:0.68rem;color:var(--muted);border-bottom:1px solid var(--border);background:var(--surface2);border-radius:var(--radius-sm) var(--radius-sm) 0 0;display:none"></div>
           <div class="chat-messages" id="chatMessages"></div>
           <div class="chat-input-row">
             <input type="text" id="chatInputField" placeholder="Ask about your status, blockers, or a deferral…" onkeydown="if(event.key==='Enter')sendChat()" />
@@ -1355,6 +1356,13 @@ async function switchChatMember(memberId, firstName, btn) {
 function initChat(s) {
   document.getElementById('chatMessages').innerHTML = '';
   chatTurnCount = 0;
+  const ctxBar = document.getElementById('chatContextBar');
+  if (ctxBar && analysisData) {
+    const src = analysisData.fixture ? esc(analysisData.fixture) : (analysisData.repo ? esc(analysisData.repo) : 'sandbox');
+    const hrs = Math.round(analysisData.hours_left);
+    ctxBar.innerHTML = `Source: ${src}&nbsp;&nbsp;·&nbsp;&nbsp;${hrs}h until deadline`;
+    ctxBar.style.display = '';
+  }
   const first = s.name.split(' ')[0];
   const hours = Math.round(analysisData.hours_left);
   let greeting;
