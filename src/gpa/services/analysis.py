@@ -158,8 +158,7 @@ def code_survival(request, members):
         if request.repo:
             blame = _blame_public(request.repo)
         elif request.fixture == survival.DEMO_FIXTURE:
-            with tempfile.TemporaryDirectory(prefix="fairshare-") as tmp:
-                blame = survival.blame_lines(survival.build_demo_repo(tmp))
+            blame = survival.demo_blame()
         else:
             return survival.unavailable("This demo scenario has no real git history. "
                                         "Try the code_survival scenario or a public repository.")

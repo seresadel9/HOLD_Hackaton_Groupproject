@@ -368,7 +368,7 @@ input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px v
 .time-card-label { font-size: 0.75rem; color: var(--muted); font-weight: 500; text-align: center; }
 .time-card-sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; text-align: center; }
 
-.insights-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+.insights-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 20px; }
 .insight-card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 16px 18px;
@@ -1143,13 +1143,6 @@ function renderDashboard(d) {
           <div class="insight-desc">${flagged === 0 ? 'Everyone above fair share' : flagged === 1 ? '1 member needs attention' : `${flagged} members need attention`}</div>
         </div>
         <div class="insight-card">
-          <div class="insight-label">Highest contributor</div>
-          ${(() => {
-            const top = [...d.stats].sort((a,b) => b.share_pct - a.share_pct)[0];
-            return top ? `<div class="insight-val ok">${top.share_pct}%</div><div class="insight-desc">${esc(top.name.split(' ')[0])} leads the team</div>` : '<div class="insight-val">—</div>';
-          })()}
-        </div>
-        <div class="insight-card">
           <div class="insight-label">Noise filtered</div>
           <div class="insight-val neutral">${Object.values(d.flag_counts).reduce((a,b)=>a+b,0)}</div>
           <div class="insight-desc">${Object.values(d.flag_counts).reduce((a,b)=>a+b,0) === 0
@@ -1245,7 +1238,7 @@ function survivalCard(d) {
       return `
       <div class="survival-row">
         ${avEl(s.name, i, 'av-sm')}
-        <div class="contrib-name"><strong>${esc(s.name.split(' ')[0])}</strong></div>
+        <div class="contrib-name"><strong>${esc(s.name.split(' ')[0])}</strong><div class="contrib-sub">line score ${s.share_pct}%</div></div>
         <div><div class="contrib-bar-track">
           <div class="contrib-bar-fill ${pct > 0 ? 'top' : 'bad'}" style="width:${Math.min(97, pct / maxKept * 97)}%"></div>
         </div></div>
