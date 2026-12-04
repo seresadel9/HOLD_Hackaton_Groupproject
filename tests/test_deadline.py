@@ -62,3 +62,22 @@ def test_expected_total_override():
     per = info["per_member"]
     assert abs(per["m1"]["target"] - 200.0) < 0.1
     assert abs(per["m1"]["deficit"] - 150.0) < 0.1
+
+
+def test_catch_up_plan_never_exceeds_hours_left_and_stops_at_deadline():
+    # F8: with 1 h left the plan said 6.44 h of work; at 0 h it still said 6.42 h.
+    for hours in (1, 0):
+        project, now = _project(deadline_hours_from_now=hours)
+        info = check_deadline(project, _stats([500, 500, 500, 0]), now)
+        laggard = info["per_member"]["m4"]
+        assert laggard["remaining_hours"] <= hours
+        assert laggard["needed_hours"] > hours and laggard["can_catch_up"] is False
+        assert info["deadline_passed"] is (hours == 0)
+
+
+def test_negotiation_still_uses_the_uncapped_work_estimate():
+    from src.gpa.tools.negotiation import negotiate_deferral
+    project, now = _project(deadline_hours_from_now=72)
+    info = check_deadline(project, _stats([500, 500, 500, 200]), now)
+    member = project.members[3]
+    assert negotiate_deferral(member, 12, "none", info)["remaining_hours"] == info["per_member"]["m4"]["needed_hours"]

@@ -1,4 +1,5 @@
 """Wire contracts. Identity and mode are always resolved by the server."""
+import re
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from src.gpa import config
@@ -20,6 +21,17 @@ class AnalysisInput(StrictModel):
     fixture: str = config.SANDBOX_FIXTURE_DEFAULT
     repo: str = Field(default="", max_length=150)
     hours_left: int = Field(default=72, ge=0, le=336)
+
+    @field_validator("repo")
+    @classmethod
+    def owner_name(cls, value):
+        """Accept a pasted URL (https://github.com/owner/name, .git, /tree/main, ...) as owner/name."""
+        value = value.strip()
+        value = re.sub(r"^(?:https?://)?(?:www\.)?github\.com/", "", value, flags=re.I)
+        parts = [p for p in value.split("/") if p][:2]
+        if len(parts) == 2 and parts[1].lower().endswith(".git"):
+            parts[1] = parts[1][:-4]
+        return "/".join(parts) if len(parts) == 2 else value
 
 
 class MessageInput(StrictModel):

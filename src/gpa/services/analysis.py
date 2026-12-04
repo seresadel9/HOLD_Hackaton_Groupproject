@@ -205,6 +205,15 @@ def members_for(activity):
             continue
         entry = groups.setdefault(key, {"login": c.author_login, "emails": set()})
         entry["emails"].add(c.author_email)
+    # A teammate who only reviewed pull requests is still a teammate: without this they vanished
+    # from the roster and their review credit (shares.py adds it by login) was dropped.
+    for r in activity.reviews:
+        login = r.reviewer_login
+        if not login or "[bot]" in login or login in groups:
+            continue
+        if any(v["login"] == login for v in groups.values()) or len(groups) >= config.PROJECT_MEMBER_LIMIT:
+            continue
+        groups[login] = {"login": login, "emails": set()}
     if not groups:
         return [Member(id="m1", name="Coordinator", opted_in=True)]
     return [Member(id=f"m{i+1}", name=(v["login"] or f"Contributor {i+1}")[:80],
@@ -248,6 +257,13 @@ def analyze(store, ctx, request):
         mapping = merge_identities([(c.author_email, c.author_login) for c in activity.commits], members)
         scores = score_commits(activity, mapping)
         stats = compute_shares(scores, activity, members, now)
+        public = bool(request.repo)
+        if public:
+            # A public repository's authors are not a confirmed student team (drive-by contributors,
+            # maintainers, bots): never flag or name them as behind, never open check-ins about them.
+            for s in stats:
+                s.flagged_low = False
+                s.flags = []
         deadline = check_deadline(project, stats, now)
         counts = Counter(s.member_id for s in scores)
         snapshot = {
@@ -261,8 +277,14 @@ def analyze(store, ctx, request):
             "survival": code_survival(request, members),
             "nudges": {s.member_id: nudge_decision(next(m for m in members if m.id == s.member_id),
                                                 s, deadline, [], now) for s in stats},
-            "limitations": "Git activity is not total effort. Public repositories use a bounded recent sample. "
-                          "Author matching and equal shares should be reviewed by the coordinator.",
+            "team_confirmed": not public,
+            "alert_ratio": config.NUDGE_THRESHOLD,
+            "deadline_passed": deadline["deadline_passed"],
+            "limitations": ("These are repository authors, not a confirmed team: FairShare shows their shares "
+                            "but flags nobody and opens no check-ins. Choosing team members for a public "
+                            "repository is not supported yet. " if public else "") +
+                           "Git activity is not total effort. Public repositories use a bounded recent sample. "
+                           "Author matching and equal shares should be reviewed by the coordinator.",
         }
         store.finish_analysis(ctx, project.model_dump(mode="json"), snapshot)
         # Teammates confirm before any nudge is drafted (see services/peer_checks.py).
@@ -281,6 +303,10 @@ def analyze(store, ctx, request):
             {"tool": "check_deadline", "transport": "local", "output": deadline},
         ]})
         return snapshot
+    except ServiceError:
+        # Unknown repository, GitHub down or rate limited: nothing was analysed, so no quota is spent.
+        store.finish_analysis(ctx, refund=True)
+        raise
     except BaseException:
         store.finish_analysis(ctx)
         raise
