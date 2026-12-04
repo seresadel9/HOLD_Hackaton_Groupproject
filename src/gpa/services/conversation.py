@@ -9,7 +9,7 @@ from src.gpa.agent.loop import run_agent
 from src.gpa.agent.prompts import AGENT_SYSTEM
 from src.gpa.agent.skills import choose_skill, instructions
 from src.gpa.agent.validators import decision_problem, normalize_text, wording_problem  # noqa: F401 (re-exported)
-from src.gpa.agent.tool_registry import NEW_INFO, ToolRegistry, accepts_offer, pending_offer, is_recall_only, requested_duration
+from src.gpa.agent.tool_registry import NEW_INFO, ToolRegistry, accepts_offer, is_outbound_request, pending_offer, is_recall_only, requested_duration
 from src.gpa.contracts import AgentReply
 from src.gpa.services.context import conversation_history
 from src.gpa.storage.repository import ServiceError
@@ -81,7 +81,7 @@ def recall_text(note):
     if note["shared"]:
         return quoted + " You already confirmed it and chose to include it in the team report."
     return quoted + " It is saved as a private note and is not in the team report. " \
-                    "Would you like a summary of it included? If so, review or edit it in the Context panel " \
+                    "Would you like a summary of it included? If so, review or edit it in the \"Worth remembering\" panel " \
                     "and choose to share it there; I cannot share it for you. Git scores are unchanged."
 
 
@@ -101,22 +101,26 @@ def checks_text(result):
                          f"{v['yes']} yes and {v['no']} no so far ({v['needed']} answers needed).")
     waiting = sum(1 for c in checks if c["waiting_for_your_vote"])
     if waiting:
-        lines.append(f"{waiting} teammate check(s) are waiting for your vote in the Teammate checks panel.")
+        lines.append(f"{waiting} teammate check(s) are waiting for your vote in the \"Quick team question\" panel.")
     if not lines:
         return "There are no teammate checks about your work or waiting for your vote right now. A confirmed, " \
-               "shared work note can be sent to teammates for confirmation from the Teammate checks panel."
+               "shared work note can be sent to teammates for confirmation from the \"Quick team question\" panel."
     return " ".join(lines) + " Peer confirmation adds context to the report; it never changes Git scores."
 
 
 def fallback_text(skill, text, status, context, ctx, call):
     """Tool-backed template reply, used without an LLM or when its output fails validation."""
-    own = [n for n in context["notes"] if n["member_id"] == ctx.member_id]
+    own = [n for n in context["notes"] if n.get("member_id") == ctx.member_id]
     asking = text.strip().endswith("?") or re.match(r"\s*(did|has|have|is|are|was|were|any|what|which|who|"
                                                      r"how|show|tell|list)\b", text, re.I)
     if skill in ("audit-repo", "teammate-checkin") and asking and CHECK_QUESTION.search(text):
         return checks_text(call("get_team_checks"))
     if skill == "audit-repo":
         return share_text(status)
+    if is_outbound_request(text):
+        return "I can't send or queue messages to teammates, and I haven't saved anything from this message. " \
+               "Team check-ins go through the \"Quick team question\" panel and Approvals. If you tell me what you " \
+               "want to say, I can suggest wording you could send yourself."
     if is_recall_only(text):
         if own:
             return recall_text(own[-1])
@@ -124,7 +128,7 @@ def fallback_text(skill, text, status, context, ctx, call):
                "such as work you did outside Git or a blocker."
     if skill == "teammate-checkin" and (NEW_INFO.search(text) or re.search(r"\b(remember|save)\b", text, re.I)):
         call("propose_context_note", summary=text[:config.NOTE_MAX_CHARS], category="other")
-        return "I saved a private, unconfirmed note from your message. Review or edit it in Context, " \
+        return "I saved a private, unconfirmed note from your message. Review or edit it in the \"Worth remembering\" panel, " \
                "then explicitly choose whether to include it in the report. Git scores are unchanged."
     if own:
         return recall_text(own[-1])
@@ -139,7 +143,8 @@ def handle_message(store, ctx, message, llm_factory=None):
     skill = choose_skill(message["text"])
     offer = pending_offer(store, ctx)
     # "Yes" right after a counter-offer is an answer to that offer, whatever its wording.
-    if skill != "negotiate-deferral" and accepts_offer(store, ctx, message, offer):
+    if skill != "negotiate-deferral" and (accepts_offer(store, ctx, message, offer) or
+                                          (offer and re.search(r"\b(accept\w*|offer|counter)\b", message["text"], re.I))):
         skill = "negotiate-deferral"
     registry = ToolRegistry(store, ctx, message, skill)
     schemas, impls = registry.tools()
@@ -161,7 +166,7 @@ def handle_message(store, ctx, message, llm_factory=None):
                if llm_factory else BudgetedLLM(store, ctx, started + config.TURN_TIMEOUT_SECONDS))
         # Status and context were fetched above; giving them to the model saves a full LLM round trip.
         prompt = AGENT_SYSTEM.format(skill=instructions(skill), status=json.dumps(status),
-                                     context=json.dumps(context))
+                                     context=json.dumps(context))   # get_my_context already returns the model-safe view
         result = run_agent(prompt, message["text"], schemas, impls, llm=llm,
                            history=history, deadline=started + config.TURN_TIMEOUT_SECONDS)
         for entry in result.trace:
@@ -174,8 +179,10 @@ def handle_message(store, ctx, message, llm_factory=None):
         member_said = " ".join([message["text"]] + [h["content"] for h in history
                                                    if h["role"] == "user" and isinstance(h["content"], str)])
         earlier = " ".join(h["content"] for h in history if h["role"] == "assistant" and isinstance(h["content"], str))
+        own_notes = [n for n in context["notes"] if n.get("member_id") == ctx.member_id]
+        on_record = bool(registry.note_ids) or bool(own_notes)
         rejected = "llm error" if result.error else wording_problem(text, registry.outputs, member_said,
-                                                                     earlier, registry.decision)
+                                                                     earlier, registry.decision, on_record)
         if text and PROVIDER_BLOCK.search(text):
             rejected, mode = "provider moderation", "fallback"
             text = ABUSIVE_REFUSAL
@@ -205,7 +212,11 @@ def handle_message(store, ctx, message, llm_factory=None):
             elif registry.decision.get("decision") in ("grant", "counter") and not DEADLINE_UNCHANGED.search(text):
                 # Never leave a member thinking the real deadline moved: state it even if the model didn't.
                 text = text.rstrip() + " The project deadline has not changed."
-        elif hours is None:
+        elif hours is None and offer and (not text or rejected):
+            text = f"You have an open counter-offer of {offer['hours']} hours. Accepting it uses one of your " \
+                   f"{status['deferrals_left']} remaining deferrals; the project deadline has not changed. " \
+                   "To accept, reply \"I accept\". If you don't want it, you can simply ignore it or say no."
+        elif hours is None and not offer:
             text = "How many extra hours or days are you requesting? Please specify one duration, such as 12 hours."
         else:
             text = "Run an analysis before requesting a deferral."

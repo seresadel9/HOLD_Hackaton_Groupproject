@@ -102,7 +102,13 @@ _GRANT = re.compile(r"\b(granted|approved|went through|you now have|you(?:'ve| h
 # Earlier replies were checked before being shown, so a self-correction is always a model mistake.
 _RETRACTION = re.compile(r"\bI (?:was|am) wrong\b|\bI misspoke\b|\bI made a mistake\b|\bcorrect(?:ion| my| what I)\b|"
                          r"\bI (?:incorrectly|mistakenly|wrongly)\b", re.I)
+# "I've saved a private note…" is a claim about a tool call; it must match one (QA F13).
+_SAVE_CLAIM = re.compile(r"\b(saved|recorded|logged|noted down|stored|filed|drafted|created|added|captured)\b"
+                         r"[^.!?\n]{0,40}\b(note|record|context)\b|\b(note|record)\b[^.!?\n]{0,30}\b(is|was|has been)\s+"
+                         r"(saved|recorded|logged|stored|created|added)\b", re.I)
 _PAST_REFERENCE = re.compile(r"\b(earlier|previously|last time|your last request|before this)\b", re.I)
+_SCORE_FACT = re.compile(r"%|\bpercent\b|\bshare\b|\bscore\b|\bfair\b|\bdeadline\b|\bhours? (?:left|remain)|"
+                         r"\bdeferrals?\b|\bgranted\b|\bcommits?\b|\bratio\b|\bbehind\b|\bahead\b", re.I)
 _ATTRIBUTED = re.compile(r"\byou(?:'ve| have)?\s+(?:asked|requested|said|mentioned|wrote|told me|want|wanted|"
                          r"need|needed|suggested|proposed)\b|\byour (?:request|message|question)\b|\brequested\b", re.I)
 
@@ -132,7 +138,8 @@ def reply_numbers(text):
 def _known(raw, allowed):
     value = float(raw)
     places = len(raw.split(".")[1]) if "." in raw else 0
-    return any(abs(round(a, places) - value) < 1e-9 or abs(round(a * 100, places) - value) < 1e-9
+    # A fraction may be quoted as a percentage (0.25 -> 25%); only fractions, or 2 would vouch for "200".
+    return any(abs(round(a, places) - value) < 1e-9 or (0 < abs(a) <= 1 and abs(round(a * 100, places) - value) < 1e-9)
                for a in allowed)
 
 
@@ -188,7 +195,7 @@ def _deadline_moved(text):
     return None
 
 
-def wording_problem(text, outputs, member_text="", earlier_replies="", decision=None):
+def wording_problem(text, outputs, member_text="", earlier_replies="", decision=None, note_on_record=True):
     """Why a model reply cannot be shown, or None.
 
     Trusted numbers come from tool outputs and earlier (already checked) replies. Numbers only
@@ -203,12 +210,18 @@ def wording_problem(text, outputs, member_text="", earlier_replies="", decision=
         for n in reply_numbers(sentence):
             if _known(n, trusted):
                 continue
-            if _known(n, from_member) and _ATTRIBUTED.search(sentence):
+            # The member's own numbers ("20 hours on Figma", "4 of us", "a 300-word summary") may be echoed;
+            # restating one as a score fact ("your share is 90%") still needs attribution ("you said 90%").
+            if _known(n, from_member) and (_ATTRIBUTED.search(sentence) or not _SCORE_FACT.search(sentence)):
                 continue
             return f"number not from tools: {n}"
     claim = _unhedged(text, _ACTION)
     if claim:
         return "claims an action happened: " + claim[0][:80]
+    if not note_on_record:
+        saved = _unhedged(text, _SAVE_CLAIM)
+        if saved:
+            return "claims a note was saved, but none was: " + saved[0][:80]
     if _RETRACTION.search(text):
         return "retracts an earlier checked reply"
     moved = _deadline_moved(text)

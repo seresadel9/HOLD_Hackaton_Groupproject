@@ -77,7 +77,8 @@ class Repository:
                               (msg["session_hash"], time.time())).fetchone()
         if not row:
             raise ServiceError("Session expired before processing.", 401)
-        return RequestContext(project_id=row["project_id"], member_id=row["member_id"],
+        # Answer as the member who SENT the message, even if the sandbox switched persona since.
+        return RequestContext(project_id=row["project_id"], member_id=msg.get("member_id") or row["member_id"],
                               session_hash=row["hash"], role=row["role"], mode=row["mode"])
 
     def project(self, ctx):
