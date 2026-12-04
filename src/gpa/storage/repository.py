@@ -93,7 +93,7 @@ class Repository:
             reserve(con, f"analysis:{ctx.session_hash}", config.SESSION_ANALYSES)
             con.execute("UPDATE projects SET busy=1 WHERE id=?", (ctx.project_id,))
 
-    def finish_analysis(self, ctx, data=None, snapshot=None):
+    def finish_analysis(self, ctx, data=None, snapshot=None, refund=False):
         with self.db.transaction() as con:
             if data is not None:
                 con.execute("UPDATE projects SET data=?,snapshot=?,busy=0 WHERE id=?",
@@ -102,6 +102,14 @@ class Repository:
                             "WHERE project_id=? AND status IN ('pending','approved')", (ctx.project_id,))
             else:
                 con.execute("UPDATE projects SET busy=0 WHERE id=?", (ctx.project_id,))
+                if refund:
+                    # A failed fetch produced nothing: give the analysis back, a few times per session.
+                    fails = con.execute("SELECT value FROM usage WHERE key=?",
+                                        (f"analysis_fail:{ctx.session_hash}",)).fetchone()
+                    if (fails["value"] if fails else 0) < config.SESSION_FAILED_ANALYSES:
+                        reserve(con, f"analysis_fail:{ctx.session_hash}", config.SESSION_FAILED_ANALYSES)
+                        con.execute("UPDATE usage SET value=MAX(value-1, 0) WHERE key=?",
+                                    (f"analysis:{ctx.session_hash}",))
 
     def _idle(self, con, ctx):
         row = con.execute("SELECT busy FROM projects WHERE id=?", (ctx.project_id,)).fetchone()

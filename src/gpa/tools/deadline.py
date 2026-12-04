@@ -27,11 +27,15 @@ def check_deadline(project: Project, stats: list[MemberStats], now: datetime) ->
     for s in stats:
         target = expected_total / n if n > 0 else 0
         deficit = max(0.0, target - s.score)
-        remaining_hours = deficit / config.PACE_LINES_PER_HOUR
+        needed_hours = deficit / config.PACE_LINES_PER_HOUR
+        # A plan can never ask for more hours than are left; after the deadline there is no plan.
+        remaining_hours = min(needed_hours, hours_left)
         per_member[s.member_id] = {
             "target": round(target, 2),
             "deficit": round(deficit, 2),
             "remaining_hours": round(remaining_hours, 2),
+            "needed_hours": round(needed_hours, 2),
+            "can_catch_up": needed_hours <= hours_left * usable_rate,
         }
 
     return {
@@ -40,4 +44,5 @@ def check_deadline(project: Project, stats: list[MemberStats], now: datetime) ->
         "usable_rate": usable_rate,
         "total_hours": round(total_hours, 2),
         "per_member": per_member,
+        "deadline_passed": hours_left <= 0,
     }

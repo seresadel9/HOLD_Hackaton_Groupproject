@@ -21,7 +21,8 @@ def negotiate_deferral(
     hours_left = deadline_info.get("hours_left", 0)
     per_member = deadline_info.get("per_member", {})
     member_info = per_member.get(member.id, {})
-    remaining_hours = member_info.get("remaining_hours", 0)
+    # Work still needed (not capped at the hours left, so the delay maths stays exact).
+    remaining_hours = member_info.get("needed_hours", member_info.get("remaining_hours", 0))
     usable_rate = deadline_info.get("usable_rate", config.WORKING_HOURS_PER_DAY / 24)
 
     need = remaining_hours * (1 + config.DEFER_BUFFER)

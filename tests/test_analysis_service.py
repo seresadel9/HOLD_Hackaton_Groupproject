@@ -98,3 +98,79 @@ def test_invalid_repo_names_are_rejected_before_any_request(monkeypatch):
     for bad in ["../etc", "a/b/c", "owner", "owner/..", "http://x/y"]:
         with pytest.raises(Exception):
             analysis.public_activity(bad)
+
+
+# ---- QA findings (Dec 4 red team), Person 3 -------------------------------------------------
+
+def _lopsided_repo(reviews=()):
+    now = datetime.now(timezone.utc) - timedelta(days=3)
+    return RepoActivity(repo="someone/lopsided", commits=[
+        _commit("a1", "ana", 200, now), _commit("b1", "ben", 3, now + timedelta(hours=1)),
+    ], reviews=list(reviews))
+
+
+def test_public_repo_names_nobody_as_behind_and_opens_no_checks(session, monkeypatch):
+    # F3: pallets/flask flagged 19 of 20 real GitHub users and opened 19 check-ins naming them.
+    store, ctx = session
+    analyze(store, ctx, AnalysisInput(fixture="freerider"))            # leaves an open check about dave
+    assert store.peer_checks(ctx, status="open")
+    monkeypatch.setattr(analysis, "_fetch_public_activity", lambda repo: _lopsided_repo())
+    snap = analyze(store, ctx, AnalysisInput(repo="someone/lopsided"))
+    ben = next(s for s in snap["stats"] if s["share"] < 0.1)          # 3 lines vs 200: would be flagged
+    assert not ben["flagged_low"] and ben["flags"] == []
+    assert all(not s["flagged_low"] for s in snap["stats"])
+    assert snap["team_confirmed"] is False and "not a confirmed team" in snap["limitations"]
+    assert snap["peer_checks_opened"] == 0 and store.peer_checks(ctx, status="open") == []
+    assert all(not n["should_nudge"] for n in snap["nudges"].values())
+    # Demo scenarios are a known team and keep their flags.
+    assert analyze(store, ctx, AnalysisInput(fixture="freerider"))["team_confirmed"] is True
+
+
+def test_reviewer_without_commits_stays_on_the_roster_with_review_credit(session, monkeypatch):
+    # Summary point: a teammate who only reviewed disappeared from the roster and the credit.
+    from src.gpa.models import Review
+    store, ctx = session
+    reviews = [Review(reviewer_login="rita", submitted_at=datetime.now(timezone.utc) - timedelta(days=1))]
+    monkeypatch.setattr(analysis, "_fetch_public_activity", lambda repo: _lopsided_repo(reviews))
+    snap = analyze(store, ctx, AnalysisInput(repo="someone/lopsided"))
+    names = {m["id"]: m["name"] for m in store.project(ctx)["data"]["members"]}
+    rita = next(s for s in snap["stats"] if names[s["member_id"]] == "rita")
+    assert rita["score"] > 0 and len(snap["stats"]) == 3
+
+
+@pytest.mark.parametrize("pasted", ["https://github.com/pallets/flask", "github.com/pallets/flask/",
+                                    "https://www.github.com/pallets/flask.git", " pallets/flask ",
+                                    "https://github.com/pallets/flask/tree/main/src"])
+def test_full_github_urls_are_accepted(pasted):
+    # F10: a pasted https://github.com/owner/repo URL was rejected.
+    assert AnalysisInput(repo=pasted).repo == "pallets/flask"
+
+
+def test_failed_fetch_does_not_spend_analysis_quota_but_is_bounded(session, monkeypatch):
+    # F10: 400/502 failures counted against the 8-analysis quota.
+    from src.gpa import config
+    from src.gpa.storage.repository import ServiceError
+    store, ctx = session
+
+    def down(repo):
+        raise ServiceError("GitHub unavailable, rate limited, or repository not public.", 502)
+
+    monkeypatch.setattr(analysis, "_fetch_public_activity", down)
+    for _ in range(config.SESSION_FAILED_ANALYSES):
+        with pytest.raises(ServiceError):
+            analyze(store, ctx, AnalysisInput(repo="nobody/missing"))
+    assert store.usage(ctx).get("analysis", 0) == 0
+    # After a few free failures they count again, so bad names cannot burn GitHub quota for free.
+    with pytest.raises(ServiceError):
+        analyze(store, ctx, AnalysisInput(repo="nobody/missing"))
+    assert store.usage(ctx)["analysis"] == 1
+
+
+def test_late_surge_only_flags_a_real_surge_in_the_demo_scenarios(session):
+    # F9: Balanced flagged carol and dave; Free-rider flagged 3 of 4 including dave's single commit.
+    store, ctx = session
+    flagged = lambda f: {s["member_id"] for s in analyze(store, ctx, AnalysisInput(fixture=f))["stats"]
+                         if "late_surge" in s["flags"]}
+    assert flagged("even_4") == set()
+    assert flagged("freerider") == set()
+    assert len(flagged("late_surge")) == 1

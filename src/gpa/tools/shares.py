@@ -53,6 +53,15 @@ def compute_shares(
         if cs and cs.member_id in member_ids:
             member_commits[cs.member_id].append((commit.authored_at, cs.weighted_lines))
 
+    # late_surge compares a member with the rest of the team: when everyone commits in the same
+    # final window (a compressed demo history, a team that works at the last minute together)
+    # nobody is singled out, and one commit is never a "surge".
+    late = {mid: sum(wl for ts, wl in member_commits[mid] if ts >= surge_window) for mid in member_ids}
+
+    def late_fraction(ids):
+        done = sum(member_scores.get(i, 0.0) for i in ids)
+        return sum(late[i] for i in ids) / done if done > 0 else 0.0
+
     stats_list: list[MemberStats] = []
     for m in members:
         mid = m.id
@@ -63,14 +72,19 @@ def compute_shares(
 
         member_flags: list[str] = []
 
-        # late_surge flag
-        if score > 0:
-            late_score = sum(
-                wl for ts, wl in member_commits[mid]
-                if ts >= surge_window
-            )
-            if late_score / score >= config.LATE_SURGE_FRACTION:
-                member_flags.append("late_surge")
+        # late_surge flag: most of the member's work is in the last 48 h, at a much higher rate than
+        # their own earlier pace (someone who simply started later and kept a steady pace is not
+        # surging), and clearly later than the rest of the team.
+        if score > 0 and len(member_commits[mid]) >= config.LATE_SURGE_MIN_COMMITS:
+            own = late[mid] / score
+            others = late_fraction([i for i in member_ids if i != mid])
+            early = [(ts, wl) for ts, wl in member_commits[mid] if ts < surge_window]
+            if early and own >= config.LATE_SURGE_FRACTION and own - others >= config.LATE_SURGE_MARGIN:
+                early_hours = max((surge_window - min(ts for ts, _ in early)).total_seconds() / 3600, 1.0)
+                early_rate = sum(wl for _, wl in early) / early_hours
+                late_rate = late[mid] / 48
+                if late_rate >= config.LATE_SURGE_RATE * early_rate:
+                    member_flags.append("late_surge")
 
         # micro_commit_burst flag
         commits_sorted = sorted(member_commits[mid], key=lambda x: x[0])

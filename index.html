@@ -998,6 +998,9 @@ async function runAnalysis() {
       fraction_left: snap.deadline?.fraction_left ?? 0.5,
       flag_counts: snap.noise || {},
       survival: snap.survival || null,
+      team_confirmed: snap.team_confirmed !== false,
+      deadline_passed: !!(snap.deadline_passed || snap.deadline?.deadline_passed),
+      alert_ratio: snap.alert_ratio ?? 0.6,
       fixture: repo || fixture,   // the server analyses the repo when one is given, so label it
       per_commit: (snap.scores || []).slice(0, 100).map(cs => ({
         sha: (cs.sha || '').slice(0, 8),
@@ -1031,12 +1034,26 @@ function renderDashboard(d) {
   const lowMember = d.stats.find(s => s.flagged_low);
   const fractionLeft = d.fraction_left;
 
-  // Situation banner
+  // Situation banner. Every sentence must be literally true of the numbers below it.
+  const belowFair = d.stats.filter(s => s.share_pct < s.fair_pct);
+  const lowest = [...d.stats].sort((a, b) => a.ratio - b.ratio)[0];
   let bannerClass, bannerIcon, bannerTitle, bannerText;
-  if (flagged === 0) {
+  if (!d.team_confirmed) {
+    bannerClass = 'warn'; bannerIcon = 'i';
+    bannerTitle = 'Repository authors (not a confirmed team)';
+    bannerText = `Shares among the ${d.stats.length} authors in this sample. FairShare cannot tell who is on your team in a public repository, so it flags nobody and opens no check-ins.`;
+  } else if (d.deadline_passed) {
+    bannerClass = 'warn'; bannerIcon = '⏱';
+    bannerTitle = 'The deadline has passed';
+    bannerText = 'These are the final shares. Catch-up plans and check-ins stop at the deadline.';
+  } else if (flagged === 0 && belowFair.length === 0) {
     bannerClass = 'ok'; bannerIcon = '✓';
     bannerTitle = 'Everyone is on track';
     bannerText = `All ${d.stats.length} members are at or above their fair share with ${Math.round(d.hours_left)} hours left.`;
+  } else if (flagged === 0) {
+    bannerClass = 'ok'; bannerIcon = '✓';
+    bannerTitle = 'No one is falling behind';
+    bannerText = `Everyone is above the alert line (${Math.round(d.alert_ratio * 100)}% of a fair share). Lowest: ${lowest.name.split(' ')[0]} at ${lowest.share_pct}% against a ${lowest.fair_pct}% fair share, with ${Math.round(d.hours_left)} hours left.`;
   } else if (flagged === 1) {
     bannerClass = 'warn'; bannerIcon = '⚠';
     bannerTitle = `${lowMember.name.split(' ')[0]} is falling behind`;
@@ -1140,7 +1157,7 @@ function renderDashboard(d) {
         <div class="insight-card">
           <div class="insight-label">Members below pace</div>
           <div class="insight-val ${flagged > 0 ? 'bad' : 'ok'}">${flagged}</div>
-          <div class="insight-desc">${flagged === 0 ? 'Everyone above fair share' : flagged === 1 ? '1 member needs attention' : `${flagged} members need attention`}</div>
+          <div class="insight-desc">${!d.team_confirmed ? 'Not flagged: not a confirmed team' : flagged === 0 ? (belowFair.length ? 'No one below the alert line' : 'Everyone at or above fair share') : flagged === 1 ? '1 member needs attention' : `${flagged} members need attention`}</div>
         </div>
         <div class="insight-card">
           <div class="insight-label">Noise filtered</div>
