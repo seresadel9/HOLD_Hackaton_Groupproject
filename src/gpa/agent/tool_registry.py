@@ -216,8 +216,8 @@ class ToolRegistry:
         checks = []
         for c in list_checks(self.store, self.ctx)[-10:]:
             mine = c["subject_member_id"] == me
-            if c["kind"] == "nudge" and mine:
-                continue
+            if c["kind"] == "nudge" and (mine or c["status"] == "expired"):
+                continue                     # F20: an expired check belongs to an older analysis
             item = {"kind": c["kind"], "about": "you" if mine else names.get(c["subject_member_id"], "a teammate"),
                     "status": c["status"], "votes": c["votes"], "you_voted": c["my_vote"],
                     "waiting_for_your_vote": c["can_vote"]}
