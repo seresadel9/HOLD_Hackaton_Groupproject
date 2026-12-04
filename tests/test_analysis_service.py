@@ -186,3 +186,44 @@ def test_two_github_users_sharing_one_email_are_not_merged(session, monkeypatch)
                         lambda repo: RepoActivity(repo="lab/shared", commits=[a, b]))
     snap = analyze(store, ctx, AnalysisInput(repo="lab/shared"))
     assert sorted(round(s["share"], 2) for s in snap["stats"]) == [0.5, 0.5]
+
+
+# ---- Confirmed team for a real repository ----------------------------------------------------
+
+def _repo_with_outsider():
+    now = datetime.now(timezone.utc) - timedelta(days=3)
+    return RepoActivity(repo="someone/team", commits=[
+        _commit("a1", "ana", 200, now), _commit("b1", "ben", 3, now + timedelta(hours=1)),
+        _commit("c1", "maintainer", 500, now + timedelta(hours=2)),
+    ])
+
+
+def test_listed_team_on_a_real_repo_is_confirmed_and_flagged(session, monkeypatch):
+    store, ctx = session
+    monkeypatch.setattr(analysis, "_fetch_public_activity", lambda repo: _repo_with_outsider())
+    snap = analyze(store, ctx, AnalysisInput(repo="someone/team", team=["@Ana", "ben", "carol"]))
+    names = {m["id"]: m["name"] for m in store.project(ctx)["data"]["members"]}
+    by_name = {names[s["member_id"]]: s for s in snap["stats"]}
+    # Only the listed team: the outside maintainer is not a member, a silent teammate is.
+    assert "maintainer" not in by_name and {"ana", "ben", "carol"} <= set(by_name)
+    assert snap["team_confirmed"] is True and "not a confirmed team" not in snap["limitations"]
+    assert snap["unassigned_count"] == 1
+    assert by_name["ben"]["flagged_low"] and by_name["carol"]["flagged_low"]
+    assert not by_name["ana"]["flagged_low"]
+    assert snap["peer_checks_opened"] >= 1
+
+
+def test_team_is_ignored_for_demo_scenarios(session):
+    store, ctx = session
+    snap = analyze(store, ctx, AnalysisInput(fixture="freerider", team=["nobody"]))
+    assert snap["team_confirmed"] is True and snap["unassigned_count"] == 0
+
+
+def test_team_usernames_are_cleaned_and_validated():
+    got = AnalysisInput(repo="a/b", team=[" @Ana ", "https://github.com/ben", "ana", ""]).team
+    assert got == ["Ana", "ben"]
+    for bad in ["has space", "semi;colon", "-leading", "x" * 40]:
+        with pytest.raises(Exception):
+            AnalysisInput(repo="a/b", team=[bad])
+    with pytest.raises(Exception):
+        AnalysisInput(repo="a/b", team=[f"u{i}" for i in range(21)])

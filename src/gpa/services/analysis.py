@@ -195,10 +195,15 @@ def code_survival(request, members):
         return survival.unavailable("Could not read the repository history.")
 
 
-def members_for(activity):
+def members_for(activity, team=()):
+    """Members from the commit authors and reviewers. With a confirmed `team` (GitHub logins), only
+    those people are members, including ones with no activity yet; everyone else is left unassigned."""
+    wanted = {t.lower(): t for t in team}
     groups = {}
     for c in activity.commits:
         if "[bot]" in (c.author_login or "") or "dependabot" in c.author_email.lower():
+            continue
+        if wanted and (c.author_login or "").lower() not in wanted:
             continue
         key = c.author_login or c.author_email
         if key not in groups and len(groups) >= config.PROJECT_MEMBER_LIMIT:
@@ -211,9 +216,16 @@ def members_for(activity):
         login = r.reviewer_login
         if not login or "[bot]" in login or login in groups:
             continue
+        if wanted and login.lower() not in wanted:
+            continue
         if any(v["login"] == login for v in groups.values()) or len(groups) >= config.PROJECT_MEMBER_LIMIT:
             continue
         groups[login] = {"login": login, "emails": set()}
+    # A confirmed teammate with no commits or reviews yet is exactly who a check-in is for.
+    have = {(v["login"] or "").lower() for v in groups.values()}
+    for low, login in wanted.items():
+        if low not in have and len(groups) < config.PROJECT_MEMBER_LIMIT:
+            groups[login] = {"login": login, "emails": set()}
     if not groups:
         return [Member(id="m1", name="Coordinator", opted_in=True)]
     return [Member(id=f"m{i+1}", name=(v["login"] or f"Contributor {i+1}")[:80],
@@ -234,7 +246,8 @@ def analyze(store, ctx, request):
     try:
         activity = public_activity(request.repo) if request.repo else fixture_activity(request.fixture)
         old = store.project(ctx)
-        members = members_for(activity)
+        team = request.team if request.repo else []
+        members = members_for(activity, team)
         # Keep the principal and counters stable even if a scenario has fewer authors.
         old_counts = {m["id"]: m.get("deferrals_used", 0) for m in old["data"]["members"]}
         if ctx.member_id not in {m.id for m in members}:
@@ -257,10 +270,11 @@ def analyze(store, ctx, request):
         mapping = merge_identities([(c.author_email, c.author_login) for c in activity.commits], members)
         scores = score_commits(activity, mapping)
         stats = compute_shares(scores, activity, members, now)
-        public = bool(request.repo)
+        public = bool(request.repo) and not team
         if public:
             # A public repository's authors are not a confirmed student team (drive-by contributors,
             # maintainers, bots): never flag or name them as behind, never open check-ins about them.
+            # Listing the team's GitHub usernames on the setup page confirms it and lifts this.
             for s in stats:
                 s.flagged_low = False
                 s.flags = []

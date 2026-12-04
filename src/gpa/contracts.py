@@ -21,6 +21,25 @@ class AnalysisInput(StrictModel):
     fixture: str = config.SANDBOX_FIXTURE_DEFAULT
     repo: str = Field(default="", max_length=150)
     hours_left: int = Field(default=72, ge=0, le=336)
+    # GitHub logins of the confirmed team for a real repository. Empty = unconfirmed authors only.
+    team: list[str] = Field(default_factory=list, max_length=config.PROJECT_MEMBER_LIMIT)
+
+    @field_validator("team")
+    @classmethod
+    def team_logins(cls, value):
+        """Accept "@name", "github.com/name" or "name"; drop blanks and duplicates (case-insensitive)."""
+        out, seen = [], set()
+        for raw in value:
+            login = re.sub(r"^(?:https?://)?(?:www\.)?github\.com/", "", str(raw).strip(), flags=re.I)
+            login = login.strip("/").lstrip("@").strip()
+            if not login:
+                continue
+            if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})", login):
+                raise ValueError(f"'{login[:40]}' is not a GitHub username")
+            if login.lower() not in seen:
+                seen.add(login.lower())
+                out.append(login)
+        return out
 
     @field_validator("repo")
     @classmethod

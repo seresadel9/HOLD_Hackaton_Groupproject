@@ -644,6 +644,11 @@ code { font-family: 'Courier New', monospace; font-size: 0.8rem; color: var(--mu
             <input type="text" id="repoInput" placeholder="owner/repo" oninput="const v=this.value.trim();if(v){document.getElementById('previewScenario').textContent=v;document.querySelectorAll('.fixture-chip:not(.deadline-quick-pick)').forEach(c=>c.classList.remove('active'));document.getElementById('fixtureSelect').value='';}else if(!document.getElementById('fixtureSelect').value){document.getElementById('previewScenario').textContent='—';}" />
             <div style="font-size:0.72rem;color:var(--muted);margin-top:5px">Must be a <strong>public</strong> repository.</div>
           </div>
+          <div class="form-group">
+            <label>Team members' GitHub usernames (optional, comma-separated)</label>
+            <input type="text" id="teamInput" placeholder="alice, bob, carol" maxlength="900" />
+            <div style="font-size:0.72rem;color:var(--muted);margin-top:5px">Confirms who is on the team, so FairShare can flag low shares and open check-ins. Without it, a real repository's authors are shown but nobody is flagged.</div>
+          </div>
         </div>
 
         <div class="setup-section">
@@ -999,7 +1004,8 @@ async function runAnalysis() {
   const repo = document.getElementById('repoInput').value.trim() || null;
   if (!fixture && !repo) { toast('Select a scenario or enter a GitHub repo'); return; }
 
-  const thisFixture = fixture || repo;
+  const team = repo ? document.getElementById('teamInput').value.split(/[\s,;]+/).map(t => t.trim()).filter(Boolean) : [];
+  const thisFixture = fixture || (repo + '|' + team.join(',').toLowerCase());
   if (lastFixture !== null && lastFixture !== thisFixture) {
     // Switching to a different project — reset backend state so old checks,
     // notes and outbox don't bleed into the new run.
@@ -1012,6 +1018,7 @@ async function runAnalysis() {
     const snap = await apiFetch('POST', `/projects/${projectId}/analysis`, {
       fixture: fixture || undefined,
       repo: repo || '',
+      team,
       hours_left: Math.min(336, hoursLeft()),
     });
 
