@@ -110,7 +110,7 @@ def checks_text(result):
 
 def fallback_text(skill, text, status, context, ctx, call):
     """Tool-backed template reply, used without an LLM or when its output fails validation."""
-    own = [n for n in context["notes"] if n["member_id"] == ctx.member_id]
+    own = [n for n in context["notes"] if n.get("member_id") == ctx.member_id]
     asking = text.strip().endswith("?") or re.match(r"\s*(did|has|have|is|are|was|were|any|what|which|who|"
                                                      r"how|show|tell|list)\b", text, re.I)
     if skill in ("audit-repo", "teammate-checkin") and asking and CHECK_QUESTION.search(text):
@@ -143,7 +143,8 @@ def handle_message(store, ctx, message, llm_factory=None):
     skill = choose_skill(message["text"])
     offer = pending_offer(store, ctx)
     # "Yes" right after a counter-offer is an answer to that offer, whatever its wording.
-    if skill != "negotiate-deferral" and accepts_offer(store, ctx, message, offer):
+    if skill != "negotiate-deferral" and (accepts_offer(store, ctx, message, offer) or
+                                          (offer and re.search(r"\b(accept\w*|offer|counter)\b", message["text"], re.I))):
         skill = "negotiate-deferral"
     registry = ToolRegistry(store, ctx, message, skill)
     schemas, impls = registry.tools()
@@ -165,7 +166,7 @@ def handle_message(store, ctx, message, llm_factory=None):
                if llm_factory else BudgetedLLM(store, ctx, started + config.TURN_TIMEOUT_SECONDS))
         # Status and context were fetched above; giving them to the model saves a full LLM round trip.
         prompt = AGENT_SYSTEM.format(skill=instructions(skill), status=json.dumps(status),
-                                     context=json.dumps(context))
+                                     context=json.dumps(context))   # get_my_context already returns the model-safe view
         result = run_agent(prompt, message["text"], schemas, impls, llm=llm,
                            history=history, deadline=started + config.TURN_TIMEOUT_SECONDS)
         for entry in result.trace:
@@ -178,7 +179,7 @@ def handle_message(store, ctx, message, llm_factory=None):
         member_said = " ".join([message["text"]] + [h["content"] for h in history
                                                    if h["role"] == "user" and isinstance(h["content"], str)])
         earlier = " ".join(h["content"] for h in history if h["role"] == "assistant" and isinstance(h["content"], str))
-        own_notes = [n for n in context["notes"] if n["member_id"] == ctx.member_id]
+        own_notes = [n for n in context["notes"] if n.get("member_id") == ctx.member_id]
         on_record = bool(registry.note_ids) or bool(own_notes)
         rejected = "llm error" if result.error else wording_problem(text, registry.outputs, member_said,
                                                                      earlier, registry.decision, on_record)
@@ -211,7 +212,11 @@ def handle_message(store, ctx, message, llm_factory=None):
             elif registry.decision.get("decision") in ("grant", "counter") and not DEADLINE_UNCHANGED.search(text):
                 # Never leave a member thinking the real deadline moved: state it even if the model didn't.
                 text = text.rstrip() + " The project deadline has not changed."
-        elif hours is None:
+        elif hours is None and offer and (not text or rejected):
+            text = f"You have an open counter-offer of {offer['hours']} hours. Accepting it uses one of your " \
+                   f"{status['deferrals_left']} remaining deferrals; the project deadline has not changed. " \
+                   "To accept, reply \"I accept\". If you don't want it, you can simply ignore it or say no."
+        elif hours is None and not offer:
             text = "How many extra hours or days are you requesting? Please specify one duration, such as 12 hours."
         else:
             text = "Run an analysis before requesting a deferral."
