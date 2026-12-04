@@ -1,4 +1,4 @@
-import os
+﻿import os
 
 NUDGE_THRESHOLD = 0.60
 WORKING_HOURS_PER_DAY = 4
@@ -46,7 +46,7 @@ SESSION_HOURS = 24
 SESSION_LLM_CALLS = 45   # ~30 AI-answered turns per visitor at ~1.5 calls a turn (SESSION_MESSAGES caps at 40)
 SESSION_MESSAGES = 40
 SESSION_ANALYSES = 8
-SESSIONS_PER_IP_DAY = 40   # a classroom can share one IP
+SESSIONS_PER_IP_DAY = 5    # one real visitor; Railway passes real client IP via X-Forwarded-For
 SESSIONS_PER_DAY = 400     # DAILY_LLM_CALL_CAP still bounds AI cost
 DAILY_RESERVED_TOKENS = int(os.environ.get("DAILY_RESERVED_TOKENS", "5000000"))
 HISTORY_MESSAGES = 12
