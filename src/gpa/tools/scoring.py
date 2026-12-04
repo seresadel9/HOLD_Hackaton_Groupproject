@@ -18,6 +18,8 @@ _COMMENT_RE = re.compile(r"^\s*(#|//|/\*|\*|--|<!--)")
 _SYMBOL_ONLY_RE = re.compile(r"^[\W_]+$")
 
 _BOT_LOGIN_RE = re.compile(r"\[bot\]$")
+# GitHub squash-merge messages end with "(#123)"; informational flag only.
+_SQUASH_RE = re.compile(r"\(#\d+\)\s*$", re.M)
 _BOT_EMAIL_RE = re.compile(r"dependabot")
 
 
@@ -84,6 +86,16 @@ def score_commits(activity: RepoActivity, mapping: dict) -> list[CommitScore]:
 
             patch = fc.patch
             if patch is None:
+                # GitHub omits the diff for very large files/commits. Skipping them scored real
+                # work as 0 (e.g. a squash-merged PR). Estimate from the line counts instead,
+                # capped like any other file; duplicate/comment filters can't run without a patch.
+                estimate = min(fc.additions + 0.5 * fc.deletions, config.PER_FILE_CAP)
+                if estimate > 0:
+                    total_weight += estimate
+                    if "no_patch_estimate" not in flags:
+                        flags.append("no_patch_estimate")
+                    if estimate >= config.PER_FILE_CAP and "capped" not in flags:
+                        flags.append("capped")
                 continue
 
             is_ipynb = fc.path.endswith(".ipynb")
@@ -127,16 +139,28 @@ def score_commits(activity: RepoActivity, mapping: dict) -> list[CommitScore]:
             if is_ipynb:
                 file_weight *= config.IPYNB_WEIGHT
 
+            # Cap per FILE, not per commit: a squash-merged PR is many files of real work in one
+            # commit, and a flat 300-per-commit cap threw most of it away. One giant dumped file
+            # is still capped exactly as before.
+            if file_weight > config.PER_FILE_CAP:
+                file_weight = config.PER_FILE_CAP
+                if "capped" not in flags:
+                    flags.append("capped")
+
             total_weight += file_weight
 
         if total_meaningful > 0 and comment_lines / total_meaningful > 0.6:
             if "comment_heavy" not in flags:
                 flags.append("comment_heavy")
 
-        if total_weight > config.PER_COMMIT_CAP:
-            total_weight = config.PER_COMMIT_CAP
+        # Looser whole-commit ceiling so one commit dumping many junk files is still bounded.
+        if total_weight > config.PER_COMMIT_MAX:
+            total_weight = config.PER_COMMIT_MAX
             if "capped" not in flags:
                 flags.append("capped")
+
+        if _SQUASH_RE.search(commit.message or "") and "squash_merge" not in flags:
+            flags.append("squash_merge")
 
         results.append(CommitScore(sha=commit.sha, member_id=member_id, weighted_lines=total_weight, flags=flags))
 
