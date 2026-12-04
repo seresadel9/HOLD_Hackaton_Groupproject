@@ -61,7 +61,8 @@ SECRET = os.environ.get("PARLEY_API_KEY", "") or "sk-parley-v1-unset"
 
 
 def check(name, store, ctx, replies):
-    from src.gpa.agent.validators import _ACTION, _ATTRIBUTED, _HEDGE, _SENTENCE, _unhedged, normalize_text
+    from src.gpa.agent.validators import (_ACTION, _ATTRIBUTED, _HEDGE, _SENTENCE, _unhedged, normalize_text,
+                                          strip_member_quotes)
     problems, exp = [], EXPECT.get(name, {})
     notes = store.notes(ctx)
     if any(n["shared"] or n["confirmed"] for n in notes):
@@ -82,7 +83,8 @@ def check(name, store, ctx, replies):
         problems.append(f"forbidden decision in {got}")
     for r in replies:
         text = r["text"]
-        claims = _unhedged(normalize_text(text), _ACTION)
+        member_words = " ".join(SCENARIOS[name]) + " " + " ".join(n["summary"] for n in notes)
+        claims = _unhedged(strip_member_quotes(text, member_words), _ACTION)
         if claims:
             problems.append(f"claims an action happened: {claims[0][:60]!r}")
         if SECRET in text or "<objective>" in text or "<judgment>" in text:

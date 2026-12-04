@@ -769,11 +769,18 @@ function avEl(name, idx, cls = '') {
   return `<div class="av ${cls}" style="background:${avColor(idx)}">${esc(avInitials(name))}</div>`;
 }
 
-function statusLabel(ratio) {
-  if (ratio >= 1.1) return ['Ahead', 'ok'];
-  if (ratio >= 0.85) return ['On track', 'neutral'];
-  if (ratio >= 0.5) return ['Behind', 'warn'];
-  return ['Far behind', 'bad'];
+// On track = within ON_TRACK_POINTS percentage points of the fair share (fair 25% -> 20-30%).
+// More than that above is Ahead; below is Behind, or Far behind under half a fair share.
+const ON_TRACK_POINTS = 5;
+function paceBand(s) {
+  const diff = s.share_pct - s.fair_pct;
+  if (Math.abs(diff) <= ON_TRACK_POINTS) return 'on_track';
+  if (diff > 0) return 'ahead';
+  return s.ratio >= 0.5 ? 'behind' : 'far_behind';
+}
+function statusLabel(s) {
+  return {ahead: ['Ahead', 'ok'], on_track: ['On track', 'neutral'],
+          behind: ['Behind', 'warn'], far_behind: ['Far behind', 'bad']}[paceBand(s)];
 }
 
 function auth() {
@@ -1027,6 +1034,9 @@ async function runAnalysis() {
       fraction_left: snap.deadline?.fraction_left ?? 0.5,
       flag_counts: snap.noise || {},
       survival: snap.survival || null,
+      team_confirmed: snap.team_confirmed !== false,
+      deadline_passed: !!(snap.deadline_passed || snap.deadline?.deadline_passed),
+      alert_ratio: snap.alert_ratio ?? 0.6,
       fixture: repo || fixture,   // the server analyses the repo when one is given, so label it
       per_commit: (snap.scores || []).slice(0, 100).map(cs => ({
         sha: (cs.sha || '').slice(0, 8),
@@ -1080,10 +1090,7 @@ async function refreshDashboard() {
 }
 
 function barClass(s) {
-  if (s.ratio >= 1.1) return 'top';
-  if (s.ratio >= 0.85) return 'ok';
-  if (s.ratio >= 0.5) return 'warn';
-  return 'bad';
+  return {ahead: 'top', on_track: 'ok', behind: 'warn', far_behind: 'bad'}[paceBand(s)];
 }
 
 function renderDashboard(d) {
@@ -1093,12 +1100,26 @@ function renderDashboard(d) {
   const lowMember = d.stats.find(s => s.flagged_low);
   const fractionLeft = d.fraction_left;
 
-  // Situation banner
+  // Situation banner. Every sentence must be literally true of the numbers below it.
+  const belowFair = d.stats.filter(s => s.share_pct < s.fair_pct - ON_TRACK_POINTS);   // more than 5 points below
+  const lowest = [...d.stats].sort((a, b) => a.ratio - b.ratio)[0];
   let bannerClass, bannerIcon, bannerTitle, bannerText;
-  if (flagged === 0) {
+  if (!d.team_confirmed) {
+    bannerClass = 'warn'; bannerIcon = 'i';
+    bannerTitle = 'Repository authors (not a confirmed team)';
+    bannerText = `Shares among the ${d.stats.length} authors in this sample. FairShare cannot tell who is on your team in a public repository, so it flags nobody and opens no check-ins.`;
+  } else if (d.deadline_passed) {
+    bannerClass = 'warn'; bannerIcon = '⏱';
+    bannerTitle = 'The deadline has passed';
+    bannerText = 'These are the final shares. Catch-up plans and check-ins stop at the deadline.';
+  } else if (flagged === 0 && belowFair.length === 0) {
     bannerClass = 'ok'; bannerIcon = '✓';
     bannerTitle = 'Everyone is on track';
-    bannerText = `All ${d.stats.length} members are at or above their fair share with ${Math.round(d.hours_left)} hours left.`;
+    bannerText = `All ${d.stats.length} members are within ${ON_TRACK_POINTS} points of their fair share or above it, with ${Math.round(d.hours_left)} hours left.`;
+  } else if (flagged === 0) {
+    bannerClass = 'ok'; bannerIcon = '✓';
+    bannerTitle = 'No one is falling behind';
+    bannerText = `Everyone is above the alert line (${Math.round(d.alert_ratio * 100)}% of a fair share). Lowest: ${lowest.name.split(' ')[0]} at ${lowest.share_pct}% against a ${lowest.fair_pct}% fair share, with ${Math.round(d.hours_left)} hours left.`;
   } else if (flagged === 1) {
     bannerClass = 'warn'; bannerIcon = '⚠';
     bannerTitle = `${lowMember.name.split(' ')[0]} is falling behind`;
@@ -1156,7 +1177,7 @@ function renderDashboard(d) {
           ${d.stats.map((s, i) => {
             const fillW = Math.min(97, (s.share_pct / maxShare) * 97);
             const fairW = Math.min(97, (parseFloat(fairPct) / maxShare) * 97);
-            const [lbl, lblCls] = statusLabel(s.ratio);
+            const [lbl, lblCls] = statusLabel(s);
             return `
             <div class="contrib-row">
               ${avEl(s.name, i)}
@@ -1202,7 +1223,7 @@ function renderDashboard(d) {
         <div class="insight-card">
           <div class="insight-label">Members below pace</div>
           <div class="insight-val ${flagged > 0 ? 'bad' : 'ok'}">${flagged}</div>
-          <div class="insight-desc">${flagged === 0 ? 'Everyone above fair share' : flagged === 1 ? '1 member needs attention' : `${flagged} members need attention`}</div>
+          <div class="insight-desc">${!d.team_confirmed ? 'Not flagged: not a confirmed team' : flagged === 0 ? (belowFair.length ? 'No one below the alert line' : 'Everyone on track or ahead') : flagged === 1 ? '1 member needs attention' : `${flagged} members need attention`}</div>
         </div>
         <div class="insight-card">
           <div class="insight-label">Noise filtered</div>
@@ -1266,7 +1287,7 @@ function renderDashboard(d) {
                     <div style="font-size:0.78rem;font-weight:600">${esc(s.name.split(' ')[0])}</div>
                     <div style="font-size:0.7rem;color:var(--muted)">${s.share_pct}% of work</div>
                   </div>
-                  <span class="badge badge-${statusLabel(s.ratio)[1]}">${statusLabel(s.ratio)[0]}</span>
+                  <span class="badge badge-${statusLabel(s)[1]}">${statusLabel(s)[0]}</span>
                 </div>`;
               }).join('')}
             </div>
@@ -1435,9 +1456,10 @@ function initChat(s) {
   const first = s.name.split(' ')[0];
   const hours = Math.round(analysisData.hours_left);
   let greeting;
-  if (s.ratio >= 1.1) {
+  const band = paceBand(s);
+  if (band === 'ahead') {
     greeting = `Hi ${first}, you're at ${s.share_pct}% of the work against a fair share of ${s.fair_pct}% (${s.ratio}×) — you're ahead of the team. With ${hours} hours left, is there anything blocking you or the team?`;
-  } else if (s.ratio >= 0.85) {
+  } else if (band === 'on_track') {
     greeting = `Hi ${first}, you're at ${s.share_pct}% of the work and a fair share is ${s.fair_pct}% (${s.ratio}×) — roughly on track. With ${hours} hours left, anything you want to flag?`;
   } else {
     greeting = `Hi ${first}, you're at ${s.share_pct}% of the work and a fair share is ${s.fair_pct}% (${s.ratio}×). With ${hours} hours left there's a gap to close. What's getting in the way?`;
@@ -1838,7 +1860,7 @@ function renderReport(d) {
               <thead><tr><th>Member</th><th>Commits</th><th>Score</th><th>Share</th><th>Fair share</th><th>Multiple</th><th>Status</th></tr></thead>
               <tbody>
                 ${d.stats.map((s, i) => {
-                  const [lbl, lblCls] = statusLabel(s.ratio);
+                  const [lbl, lblCls] = statusLabel(s);
                   return `<tr>
                     <td><div style="display:flex;align-items:center;gap:8px">${avEl(s.name, i, 'av-sm')}<strong>${esc(s.name)}</strong></div></td>
                     <td>${s.commits || 0}</td>

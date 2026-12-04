@@ -103,3 +103,26 @@ def test_micro_commit_burst_flag():
     stats = compute_shares(scores, _activity(commits), MEMBERS[:2], NOW)
     bob_stats = next(s for s in stats if s.member_id == "m2")
     assert "micro_commit_burst" in bob_stats.flags
+
+
+def test_single_commit_is_never_a_late_surge():
+    # F9: dave got late_surge for one commit.
+    commits = [_commit("d1", "dave@test.com").model_copy(update={"authored_at": NOW - timedelta(hours=2)}),
+               _commit("a1", "alice@test.com", offset_hours=0)]
+    scores = [CommitScore(sha="d1", member_id="m4", weighted_lines=10),
+              CommitScore(sha="a1", member_id="m1", weighted_lines=10)]
+    stats = compute_shares(scores, _activity(commits), [MEMBERS[0], MEMBERS[3]], NOW)
+    assert all("late_surge" not in s.flags for s in stats)
+
+
+def test_steady_late_starter_is_not_a_surge():
+    # Someone who started later and kept a steady pace is not surging, even if most work is recent.
+    commits, scores = [], []
+    for i, h in enumerate([52, 40, 30, 20, 10]):          # carol: steady, one commit before the window
+        commits.append(_commit(f"c{i}", "carol@test.com").model_copy(update={"authored_at": NOW - timedelta(hours=h)}))
+        scores.append(CommitScore(sha=f"c{i}", member_id="m3", weighted_lines=10))
+    for i, h in enumerate([110, 100, 90, 80, 70]):        # alice: earlier
+        commits.append(_commit(f"a{i}", "alice@test.com").model_copy(update={"authored_at": NOW - timedelta(hours=h)}))
+        scores.append(CommitScore(sha=f"a{i}", member_id="m1", weighted_lines=10))
+    stats = compute_shares(scores, _activity(commits), [MEMBERS[0], MEMBERS[2]], NOW)
+    assert all("late_surge" not in s.flags for s in stats)
