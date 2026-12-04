@@ -998,7 +998,7 @@ async function runAnalysis() {
       fraction_left: snap.deadline?.fraction_left ?? 0.5,
       flag_counts: snap.noise || {},
       survival: snap.survival || null,
-      fixture: fixture || repo,
+      fixture: repo || fixture,   // the server analyses the repo when one is given, so label it
       per_commit: (snap.scores || []).slice(0, 100).map(cs => ({
         sha: (cs.sha || '').slice(0, 8),
         member: nameMap[cs.member_id] || '(unassigned)',
