@@ -216,7 +216,9 @@ def handle_message(store, ctx, message, llm_factory=None):
             text = f"You have an open counter-offer of {offer['hours']} hours. Accepting it uses one of your " \
                    f"{status['deferrals_left']} remaining deferrals; the project deadline has not changed. " \
                    "To accept, reply \"I accept\". If you don't want it, you can simply ignore it or say no."
-        elif hours is None and not offer:
+        elif hours is None and offer:
+            pass        # a question about the open offer: keep the model's checked answer
+        elif hours is None:
             text = "How many extra hours or days are you requesting? Please specify one duration, such as 12 hours."
         else:
             text = "Run an analysis before requesting a deferral."

@@ -431,3 +431,12 @@ def test_question_about_an_open_offer_is_answered_not_accepted(chat):
     assert reply["skill"] == "negotiate-deferral"
     assert "open counter-offer" in reply["text"] and "I accept" in reply["text"]
     assert deferrals_used(chat) == 0
+
+
+def test_model_answer_about_an_open_offer_is_kept(chat):
+    # Live check after merge: a good model answer was replaced by "Run an analysis before requesting a deferral."
+    chat.send("Can I get a 70 hour extension?")
+    llm = ScriptedLLM(says("Accepting the counter-offer would use one of your deferrals. Reply 'I accept' to take it."))
+    reply = chat.send("What happens if I accept?", llm)
+    assert reply["mode"] == "llm" and reply["text"].startswith("Accepting the counter-offer")
+    assert deferrals_used(chat) == 0
