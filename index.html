@@ -766,9 +766,17 @@ async function switchChatMember(memberId, firstName, btn) {
 
 function initChat(s) {
   document.getElementById('chatMessages').innerHTML = '';
-  addBubble('agent', 'FairShare',
-    `Hi ${s.name.split(' ')[0]}, you're at ${s.share_pct}% of the work, and a fair share is ${s.fair_pct}% (${s.ratio}×). With ${Math.round(analysisData.hours_left)} hours left I'd like to see your part start moving. What's getting in the way?`
-  );
+  const first = s.name.split(' ')[0];
+  const hours = Math.round(analysisData.hours_left);
+  let greeting;
+  if (s.ratio >= 1.1) {
+    greeting = `Hi ${first}, you're at ${s.share_pct}% of the work against a fair share of ${s.fair_pct}% (${s.ratio}×) — you're ahead. With ${hours} hours left, is there anything blocking you or the team?`;
+  } else if (s.ratio >= 0.85) {
+    greeting = `Hi ${first}, you're at ${s.share_pct}% of the work and a fair share is ${s.fair_pct}% (${s.ratio}×) — roughly on track. With ${hours} hours left, anything you want to flag?`;
+  } else {
+    greeting = `Hi ${first}, you're at ${s.share_pct}% of the work and a fair share is ${s.fair_pct}% (${s.ratio}×). With ${hours} hours left there's a gap to close. What's getting in the way?`;
+  }
+  addBubble('agent', 'FairShare', greeting);
 }
 
 function addBubble(role, sender, text, decision = null) {
