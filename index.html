@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿<!DOCTYPE html>
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
@@ -641,7 +641,7 @@ code { font-family: 'Courier New', monospace; font-size: 0.8rem; color: var(--mu
           <div class="setup-section-title">Repository</div>
           <div class="form-group">
             <label>GitHub repo (leave blank to use a demo scenario)</label>
-            <input type="text" id="repoInput" placeholder="owner/repo" />
+            <input type="text" id="repoInput" placeholder="owner/repo" oninput="const v=this.value.trim();if(v){document.getElementById('previewScenario').textContent=v;document.querySelectorAll('.fixture-chip:not(.deadline-quick-pick)').forEach(c=>c.classList.remove('active'));document.getElementById('fixtureSelect').value='';}else if(!document.getElementById('fixtureSelect').value){document.getElementById('previewScenario').textContent='—';}" />
             <div style="font-size:0.72rem;color:var(--muted);margin-top:5px">Must be a <strong>public</strong> repository.</div>
           </div>
         </div>
@@ -667,6 +667,7 @@ code { font-family: 'Courier New', monospace; font-size: 0.8rem; color: var(--mu
             <button class="fixture-chip deadline-quick-pick" onclick="setDeadlineIn(168,this)">1 week</button>
           </div>
           <div style="font-size:0.75rem;color:var(--muted);margin-top:8px">Or drag the slider in ⚙ to set hours directly.</div>
+          <div id="deadlineOverNote" style="display:none;font-size:0.72rem;color:var(--warn-fg);margin-top:5px">Deadline is more than 2 weeks out &#8212; the exact date will be used but the slider is capped at 336 h.</div>
         </div>
 
         <div style="display:flex;align-items:center;gap:12px;padding-top:4px">
@@ -757,7 +758,8 @@ let memberId = null;
 let analysisData = null;
 let currentChatMember = null;
 let aiCallLimit = null;
-let chatTurnCount = 0; // tracks user turns; quick-replies only appear after the first user message
+let chatTurnCount = 0;
+let lastFixture = null; // track fixture so we can reset when it changes
 
 // Avatar palette — 6 colours assigned by member index
 const AV_COLORS = ['#6366F1','#EC4899','#14B8A6','#F59E0B','#8B5CF6','#10B981'];
@@ -785,7 +787,10 @@ async function apiFetch(method, path, body) {
   const r = await fetch(path, opts);
   const ct = r.headers.get('content-type') || '';
   const data = ct.includes('application/json') ? await r.json() : await r.text();
-  if (!r.ok) throw new Error((data && data.detail) || String(data) || `HTTP ${r.status}`);
+  if (!r.ok) {
+    const msg = (data && data.detail) || (data && data.message) || (typeof data === 'string' && data) || `HTTP ${r.status}`;
+    throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+  }
   return data;
 }
 
@@ -824,11 +829,20 @@ function setDeadlineIn(hours, clickedBtn) {
 
 function onDeadlineChange() {
   const val = document.getElementById('deadlineInput').value;
-  if (!val) return;
+  if (!val) {
+    document.querySelectorAll('.deadline-quick-pick').forEach(c => c.classList.remove('active'));
+    const sliderVal = document.getElementById('clockSlider').value;
+    document.getElementById('previewDays').textContent = sliderVal;
+    document.getElementById('previewClock').textContent = sliderVal + 'h left';
+    document.getElementById('clockReadout').textContent = sliderVal + 'h left';
+    return;
+  }
   const deadline = new Date(val);
   const hoursLeft = Math.max(0, Math.round((deadline - Date.now()) / 3600000));
-  // Sync to slider + preview
+  // Sync to slider + preview (slider max is 336h; warn if deadline is further out)
   document.getElementById('clockSlider').value = Math.min(336, hoursLeft);
+  const overSlider = document.getElementById('deadlineOverNote');
+  if (overSlider) overSlider.style.display = hoursLeft > 336 ? '' : 'none';
   document.getElementById('clockReadout').textContent = `${hoursLeft}h left`;
   document.getElementById('previewDays').textContent = hoursLeft;
   document.getElementById('previewClock').textContent = `${hoursLeft}h left`;
@@ -877,7 +891,11 @@ document.addEventListener('click', e => {
   if (!el) return;
   const d = el.dataset;
   if (d.action === 'switch-member') switchChatMember(d.memberId, d.firstName, el);
-  else if (d.action === 'confirm-note' && notesById[d.noteId]) confirmNote(d.noteId, notesById[d.noteId].summary);
+  else if (d.action === 'confirm-note' && notesById[d.noteId]) {
+    const ta = document.getElementById('note-edit-' + d.noteId);
+    const summary = ta ? ta.value.trim() || notesById[d.noteId].summary : notesById[d.noteId].summary;
+    confirmNote(d.noteId, summary);
+  }
   else if (d.action === 'ask-teammates') requestTeammateCheck(d.noteId);
 });
 
@@ -891,7 +909,9 @@ async function initSession() {
     document.getElementById('sessionStatus').textContent = `Session ready`;
     document.getElementById('statusDot').classList.add('ready');
   } catch(e) {
-    document.getElementById('sessionStatus').textContent = `Could not start: ${e.message}`;
+    document.getElementById('sessionStatus').textContent = 'Could not start \u2014 try again in a few minutes';
+    const analyseBtn = document.querySelector('.btn-primary[onclick]');
+    if (analyseBtn) { analyseBtn.disabled = true; analyseBtn.title = 'Session unavailable — please refresh the page'; }
   }
 }
 
@@ -972,6 +992,14 @@ async function runAnalysis() {
   const repo = document.getElementById('repoInput').value.trim() || null;
   if (!fixture && !repo) { toast('Select a scenario or enter a GitHub repo'); return; }
 
+  const thisFixture = fixture || repo;
+  if (lastFixture !== null && lastFixture !== thisFixture) {
+    // Switching to a different project — reset backend state so old checks,
+    // notes and outbox don't bleed into the new run.
+    try { await apiFetch('POST', '/sandbox/reset'); } catch {}
+  }
+  lastFixture = thisFixture;
+
   setLoading(true, 'Analysing repository…');
   try {
     const snap = await apiFetch('POST', `/projects/${projectId}/analysis`, {
@@ -1019,6 +1047,39 @@ async function runAnalysis() {
     toast('Analysis complete!');
   } catch(e) { toast(e.message); }
   finally { setLoading(false); }
+}
+
+async function refreshDashboard() {
+  if (!projectId || !analysisData) { runAnalysis(); return; }
+  try {
+    const proj = await apiFetch('GET', `/projects/${projectId}`);
+    const nameMap = {};
+    for (const m of (proj.members || [])) nameMap[m.id] = m.name;
+    const snap = proj.snapshot || {};
+    const stats = (snap.stats || []).map(s => ({
+      ...s,
+      name: nameMap[s.member_id] || s.member_id,
+      share_pct: +(s.share * 100).toFixed(1),
+      fair_pct: +(s.fair_share * 100).toFixed(1),
+      ratio: +s.ratio.toFixed(2),
+      nudge: (snap.nudges || {})[s.member_id] || {},
+    }));
+    analysisData = { ...analysisData, stats,
+      hours_left: snap.deadline?.hours_left ?? analysisData.hours_left,
+      fraction_left: snap.deadline?.fraction_left ?? analysisData.fraction_left,
+      flag_counts: snap.noise || analysisData.flag_counts,
+      per_commit: (snap.scores || []).slice(0, 100).map(cs => ({
+        sha: (cs.sha || '').slice(0, 8),
+        member: nameMap[cs.member_id] || '(unassigned)',
+        score: +parseFloat(cs.weighted_lines || 0).toFixed(1),
+        flags: cs.flags || [],
+      })),
+    };
+    renderDashboard(analysisData);
+    renderNudge(analysisData);
+    renderReport(analysisData);
+    toast('Dashboard refreshed.');
+  } catch(e) { toast(e.message); }
 }
 
 function barClass(s) {
@@ -1090,7 +1151,7 @@ function renderDashboard(d) {
         </div>
       </div>
       <div class="page-header-actions">
-        <button class="btn btn-ghost btn-sm" onclick="runAnalysis()">Refresh</button>
+        <button class="btn btn-ghost btn-sm" onclick="refreshDashboard()">Refresh</button>
         ${flagged > 0 ? `<button class="btn btn-primary btn-sm" onclick="document.querySelector('[data-tab=nudge]').click()">Open chat →</button>` : ''}
       </div>
     </div>
@@ -1340,6 +1401,13 @@ function renderNudge(d) {
       </div>
     </div>`;
 
+  // Clear sidebar panels before fetching fresh data so old state never shows.
+  const clearIds = ['nudgeOutboxLog', 'notesPanel', 'checksPanel'];
+  clearIds.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = '<div class="sidebar-empty">Loading…</div>';
+  });
+
   if (startMember) {
     currentChatMember = startMember.member_id;
     initChat(startMember);
@@ -1554,7 +1622,7 @@ async function loadOutbox() {
             <span>Channel: ${esc(a.channel || 'mock')}</span>
           </div>
           <div class="outbox-action-label">Draft message</div>
-          <textarea class="outbox-action-body" id="body-${a.id}">${esc(a.body || '')}</textarea>
+          <textarea class="outbox-action-body" id="body-${a.id}" data-original="${esc(a.body || '')}">${esc(a.body || '')}</textarea>
           <div class="outbox-action-btns">
             <button class="btn btn-primary btn-sm" onclick="approveAction('${a.id}','${esc(a.fingerprint || '')}')">Approve & send (simulated)</button>
             <button class="btn btn-danger btn-sm" onclick="rejectAction('${a.id}')">Reject</button>
@@ -1622,7 +1690,9 @@ async function refreshNotes() {
     }
     el.innerHTML = notes.map(n => `
       <div class="note-item">
-        <div class="note-item-text">${esc(n.summary)}</div>
+        ${n.member_id !== proj.member_id || n.confirmed
+          ? `<div class="note-item-text">${esc(n.summary)}</div>`
+          : `<textarea class="note-edit-area" id="note-edit-${esc(n.id)}" rows="3" style="width:100%;font-size:0.78rem;padding:6px 8px;border:1px solid var(--border2);border-radius:6px;resize:vertical;font-family:inherit;color:var(--text);background:var(--surface)">${esc(n.summary)}</textarea>`}
         <div class="note-item-meta">
           ${esc(n.category || '—')}
           ${n.member_id !== proj.member_id ? ' · <span class="note-confirmed">shared by teammate</span>'
